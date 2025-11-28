@@ -31,16 +31,22 @@ mvn clean install
 
 ## Verwendung
 
-Das Programm erfordert drei Parameter:
+Das Programm erfordert zwei Parameter, der dritte ist optional:
 
-- `-pdf <input.pdf>` - Das Quell-PDF (muss PDF/A-3 konform sein)
-- `-xml <invoice.xml>` - Die ZUGFeRD XML-Rechnung
-- `-o <output.pdf>` - Die Ausgabe-Datei
+- `-pdf <input.pdf>` - Das Quell-PDF (muss PDF/A-3 konform sein) **[erforderlich]**
+- `-xml <invoice.xml>` - Die ZUGFeRD XML-Rechnung **[optional]**
+- `-o <output.pdf>` - Die Ausgabe-Datei **[erforderlich]**
 
-### Beispiel
+### Beispiele
 
+Mit XML-Einbettung:
 ```bash
 mvn exec:java -D"exec.args=-pdf E-Rechnung.pdf -xml zugferd-invoice.xml -o rechnung-pdfa3.pdf"
+```
+
+Nur XMP-Metadaten aktualisieren (ohne XML):
+```bash
+mvn exec:java -D"exec.args=-pdf E-Rechnung.pdf -o output.pdf"
 ```
 
 ### PowerShell
@@ -67,15 +73,13 @@ pdfattachment/
 
 ## Parameter
 
-Alle drei Parameter sind erforderlich:
+| Parameter | Erforderlich | Beschreibung | Beispiel |
+|-----------|--------------|--------------|----------|
+| `-pdf` | Ja | Eingabe-PDF-Datei (PDF/A-3 konform) | `E-Rechnung.pdf` |
+| `-xml` | Nein | ZUGFeRD XML-Rechnungsdatei | `zugferd-invoice.xml` |
+| `-o` | Ja | Ausgabe-PDF-Datei | `rechnung-pdfa3.pdf` |
 
-| Parameter | Beschreibung | Beispiel |
-|-----------|--------------|----------|
-| `-pdf` | Eingabe-PDF-Datei (PDF/A-3 konform) | `E-Rechnung.pdf` |
-| `-xml` | ZUGFeRD XML-Rechnungsdatei | `zugferd-invoice.xml` |
-| `-o` | Ausgabe-PDF-Datei | `rechnung-pdfa3.pdf` |
-
-Wenn Parameter fehlen, wird eine Fehlermeldung mit der korrekten Verwendung angezeigt.
+Wenn der `-xml` Parameter weggelassen wird, werden nur die XMP-Metadaten aktualisiert, ohne XML-Datei einzubetten.
 
 ## Technische Details
 

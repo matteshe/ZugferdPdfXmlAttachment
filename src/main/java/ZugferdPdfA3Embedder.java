@@ -27,14 +27,18 @@ public class ZugferdPdfA3Embedder {
         }
 
         // Check if all required parameters are provided
-        if (sourcePdf == null || xmlPath == null || dest == null) {
-            System.err.println("Fehler: Alle Parameter sind erforderlich!");
-            System.err.println("Verwendung: java ZugferdPdfA3Embedder -pdf <input.pdf> -xml <invoice.xml> -o <output.pdf>");
+        if (sourcePdf == null || dest == null) {
+            System.err.println("Fehler: Parameter -pdf und -o sind erforderlich!");
+            System.err.println("Verwendung: java ZugferdPdfA3Embedder -pdf <input.pdf> [-xml <invoice.xml>] -o <output.pdf>");
             System.exit(1);
         }
 
         System.out.println("Input PDF: " + sourcePdf);
-        System.out.println("Input XML: " + xmlPath);
+        if (xmlPath != null) {
+            System.out.println("Input XML: " + xmlPath);
+        } else {
+            System.out.println("Input XML: (keine - nur XMP-Metadaten werden aktualisiert)");
+        }
         System.out.println("Output PDF: " + dest);
 
         try {
@@ -46,62 +50,68 @@ public class ZugferdPdfA3Embedder {
             // XMP-Metadaten für ZUGFeRD/Factur-X hinzufügen
             addZugferdXmpMetadata(pdfDoc);
 
-            // XML-Datei einbetten nach ZUGFeRD/Factur-X Spezifikation
-            byte[] xmlData = Files.readAllBytes(Paths.get(xmlPath));
-            
-            // Embedded File Stream erstellen
-            PdfStream embeddedFileStream = new PdfStream(xmlData);
-            embeddedFileStream.put(PdfName.Type, PdfName.EmbeddedFile);
-            embeddedFileStream.put(PdfName.Subtype, new PdfName("text/xml"));
-            
-            // Params Dictionary
-            PdfDictionary params = new PdfDictionary();
-            params.put(PdfName.Size, new PdfNumber(xmlData.length));
-            params.put(PdfName.ModDate, new PdfDate().getPdfObject());
-            embeddedFileStream.put(PdfName.Params, params);
-            embeddedFileStream.makeIndirect(pdfDoc);
-            
-            // EF Dictionary
-            PdfDictionary efDict = new PdfDictionary();
-            efDict.put(PdfName.F, embeddedFileStream);
-            efDict.put(new PdfName("UF"), embeddedFileStream);
-            
-            // FileSpec Dictionary
-            PdfDictionary fileSpec = new PdfDictionary();
-            fileSpec.put(PdfName.Type, PdfName.Filespec);
-            fileSpec.put(PdfName.F, new PdfString("factur-x.xml"));
-            fileSpec.put(new PdfName("UF"), new PdfString("factur-x.xml"));
-            fileSpec.put(PdfName.EF, efDict);
-            fileSpec.put(new PdfName("AFRelationship"), new PdfName("Alternative"));  // Alternative statt Data
-            fileSpec.put(PdfName.Desc, new PdfString("Factur-X Invoice"));
-            fileSpec.makeIndirect(pdfDoc);
-            
-            // Names Tree registrieren
-            PdfDictionary catalog = pdfDoc.getCatalog().getPdfObject();
-            PdfDictionary names = catalog.getAsDictionary(PdfName.Names);
-            if (names == null) {
-                names = new PdfDictionary();
-                catalog.put(PdfName.Names, names);
+            // XML-Datei einbetten nach ZUGFeRD/Factur-X Spezifikation (nur wenn angegeben)
+            if (xmlPath != null) {
+                byte[] xmlData = Files.readAllBytes(Paths.get(xmlPath));
+                
+                // Embedded File Stream erstellen
+                PdfStream embeddedFileStream = new PdfStream(xmlData);
+                embeddedFileStream.put(PdfName.Type, PdfName.EmbeddedFile);
+                embeddedFileStream.put(PdfName.Subtype, new PdfName("text/xml"));
+                
+                // Params Dictionary
+                PdfDictionary params = new PdfDictionary();
+                params.put(PdfName.Size, new PdfNumber(xmlData.length));
+                params.put(PdfName.ModDate, new PdfDate().getPdfObject());
+                embeddedFileStream.put(PdfName.Params, params);
+                embeddedFileStream.makeIndirect(pdfDoc);
+                
+                // EF Dictionary
+                PdfDictionary efDict = new PdfDictionary();
+                efDict.put(PdfName.F, embeddedFileStream);
+                efDict.put(new PdfName("UF"), embeddedFileStream);
+                
+                // FileSpec Dictionary
+                PdfDictionary fileSpec = new PdfDictionary();
+                fileSpec.put(PdfName.Type, PdfName.Filespec);
+                fileSpec.put(PdfName.F, new PdfString("factur-x.xml"));
+                fileSpec.put(new PdfName("UF"), new PdfString("factur-x.xml"));
+                fileSpec.put(PdfName.EF, efDict);
+                fileSpec.put(new PdfName("AFRelationship"), new PdfName("Alternative"));  // Alternative statt Data
+                fileSpec.put(PdfName.Desc, new PdfString("Factur-X Invoice"));
+                fileSpec.makeIndirect(pdfDoc);
+                
+                // Names Tree registrieren
+                PdfDictionary catalog = pdfDoc.getCatalog().getPdfObject();
+                PdfDictionary names = catalog.getAsDictionary(PdfName.Names);
+                if (names == null) {
+                    names = new PdfDictionary();
+                    catalog.put(PdfName.Names, names);
+                }
+                
+                PdfDictionary embeddedFiles = names.getAsDictionary(PdfName.EmbeddedFiles);
+                if (embeddedFiles == null) {
+                    embeddedFiles = new PdfDictionary();
+                    names.put(PdfName.EmbeddedFiles, embeddedFiles);
+                }
+                
+                PdfArray namesArray = new PdfArray();
+                namesArray.add(new PdfString("factur-x.xml"));
+                namesArray.add(fileSpec);
+                embeddedFiles.put(PdfName.Names, namesArray);
+                
+                // AF Array im Katalog
+                PdfArray afArray = new PdfArray();
+                afArray.add(fileSpec);
+                catalog.put(new PdfName("AF"), afArray);
             }
-            
-            PdfDictionary embeddedFiles = names.getAsDictionary(PdfName.EmbeddedFiles);
-            if (embeddedFiles == null) {
-                embeddedFiles = new PdfDictionary();
-                names.put(PdfName.EmbeddedFiles, embeddedFiles);
-            }
-            
-            PdfArray namesArray = new PdfArray();
-            namesArray.add(new PdfString("factur-x.xml"));
-            namesArray.add(fileSpec);
-            embeddedFiles.put(PdfName.Names, namesArray);
-            
-            // AF Array im Katalog
-            PdfArray afArray = new PdfArray();
-            afArray.add(fileSpec);
-            catalog.put(new PdfName("AF"), afArray);
 
             pdfDoc.close();
-            System.out.println("PDF/A-3 mit ZUGFeRD XML erstellt: " + dest);
+            if (xmlPath != null) {
+                System.out.println("PDF/A-3 mit ZUGFeRD XML erstellt: " + dest);
+            } else {
+                System.out.println("PDF mit XMP-Metadaten aktualisiert: " + dest);
+            }
         } catch (Exception e) {
             e.printStackTrace();
         }
