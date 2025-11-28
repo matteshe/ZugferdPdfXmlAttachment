@@ -11,9 +11,31 @@ import java.security.MessageDigest;
 
 public class ZugferdPdfA3Embedder {
     public static void main(String[] args) {
-        String sourcePdf = "E-Rechnung.pdf";
-        String dest = "rechnung-pdfa3.pdf";
-        String xmlPath = "zugferd-invoice.xml";
+        String sourcePdf = null;
+        String dest = null;
+        String xmlPath = null;
+
+        // Parse command-line arguments
+        for (int i = 0; i < args.length; i++) {
+            if (args[i].equals("-pdf") && i + 1 < args.length) {
+                sourcePdf = args[++i];
+            } else if (args[i].equals("-xml") && i + 1 < args.length) {
+                xmlPath = args[++i];
+            } else if (args[i].equals("-o") && i + 1 < args.length) {
+                dest = args[++i];
+            }
+        }
+
+        // Check if all required parameters are provided
+        if (sourcePdf == null || xmlPath == null || dest == null) {
+            System.err.println("Fehler: Alle Parameter sind erforderlich!");
+            System.err.println("Verwendung: java ZugferdPdfA3Embedder -pdf <input.pdf> -xml <invoice.xml> -o <output.pdf>");
+            System.exit(1);
+        }
+
+        System.out.println("Input PDF: " + sourcePdf);
+        System.out.println("Input XML: " + xmlPath);
+        System.out.println("Output PDF: " + dest);
 
         try {
             // Vorhandenes PDF/A-3 konformes PDF öffnen

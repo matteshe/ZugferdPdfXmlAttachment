@@ -31,17 +31,25 @@ mvn clean install
 
 ## Verwendung
 
-1. Platziere deine Dateien im Projektverzeichnis:
-   - `E-Rechnung.pdf` - Das Quell-PDF (muss PDF/A-3 konform sein)
-   - `zugferd-invoice.xml` - Die ZUGFeRD XML-Rechnung
+Das Programm erfordert drei Parameter:
 
-2. Führe das Programm aus:
+- `-pdf <input.pdf>` - Das Quell-PDF (muss PDF/A-3 konform sein)
+- `-xml <invoice.xml>` - Die ZUGFeRD XML-Rechnung
+- `-o <output.pdf>` - Die Ausgabe-Datei
+
+### Beispiel
 
 ```bash
-mvn compile exec:java
+mvn exec:java -D"exec.args=-pdf E-Rechnung.pdf -xml zugferd-invoice.xml -o rechnung-pdfa3.pdf"
 ```
 
-3. Die Ausgabedatei `rechnung-pdfa3.pdf` wird im Projektverzeichnis erstellt.
+### PowerShell
+
+Bei Pfaden mit Leerzeichen in PowerShell:
+
+```powershell
+mvn exec:java -D"exec.args=-pdf 'C:\Pfad\input.pdf' -xml 'C:\Pfad\invoice.xml' -o 'C:\Pfad\output.pdf'"
+```
 
 ## Dateistruktur
 
@@ -57,15 +65,17 @@ pdfattachment/
 └── rechnung-pdfa3.pdf (Ausgabe)
 ```
 
-## Konfiguration
+## Parameter
 
-Die Dateinamen können in der `main()` Methode angepasst werden:
+Alle drei Parameter sind erforderlich:
 
-```java
-String sourcePdf = "E-Rechnung.pdf";    // Quell-PDF
-String dest = "rechnung-pdfa3.pdf";      // Ausgabe-PDF
-String xmlPath = "zugferd-invoice.xml";  // ZUGFeRD XML
-```
+| Parameter | Beschreibung | Beispiel |
+|-----------|--------------|----------|
+| `-pdf` | Eingabe-PDF-Datei (PDF/A-3 konform) | `E-Rechnung.pdf` |
+| `-xml` | ZUGFeRD XML-Rechnungsdatei | `zugferd-invoice.xml` |
+| `-o` | Ausgabe-PDF-Datei | `rechnung-pdfa3.pdf` |
+
+Wenn Parameter fehlen, wird eine Fehlermeldung mit der korrekten Verwendung angezeigt.
 
 ## Technische Details
 
