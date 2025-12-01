@@ -88,12 +88,24 @@ pdfattachment/
 ├── src/
 │   └── main/
 │       └── java/
-│           └── ZugferdPdfA3Embedder.java
+│           ├── ZugferdPdfA3Embedder.java  (CLI & Main)
+│           ├── PdfEmbedder.java           (Business Logic)
+│           ├── XmpMetadataManager.java    (XMP Metadaten)
+│           └── PdfInfoDisplay.java        (Info-Anzeige)
 ├── pom.xml
 ├── E-Rechnung.pdf (Eingabe)
 ├── zugferd-invoice.xml (Eingabe)
 └── rechnung-pdfa3.pdf (Ausgabe)
 ```
+
+## Architektur
+
+Das Projekt ist in vier spezialisierte Klassen aufgeteilt:
+
+- **ZugferdPdfA3Embedder**: CLI-Interface und Hauptklasse
+- **PdfEmbedder**: Geschäftslogik für XML-Einbettung und Metadaten-Update
+- **XmpMetadataManager**: Erstellung und Verwaltung von ZUGFeRD XMP-Metadaten
+- **PdfInfoDisplay**: Anzeige von FileSpec und XMP-Informationen
 
 ## Parameter-Übersicht
 
