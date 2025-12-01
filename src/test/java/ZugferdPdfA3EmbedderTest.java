@@ -10,12 +10,148 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ZugferdPdfA3EmbedderTest {
     
-    // Info-Mode Test entfernt wegen System.exit() - wird durch Integration Tests abgedeckt
-    
-    // Test mit System.exit() entfernt - wird durch Integration Tests abgedeckt
+    @Test
+    void testParseArgsWithAllParameters() {
+        String[] args = {"-pdf", "input.pdf", "-xml", "invoice.xml", "-o", "output.pdf"};
+        
+        ZugferdPdfA3Embedder.CommandLineArgs result = ZugferdPdfA3Embedder.parseArgs(args);
+        
+        assertEquals("input.pdf", result.sourcePdf);
+        assertEquals("invoice.xml", result.xmlPath);
+        assertEquals("output.pdf", result.dest);
+        assertFalse(result.showInfo);
+    }
     
     @Test
-    void testMainWithEmbedMode(@TempDir Path tempDir) throws Exception {
+    void testParseArgsWithInfoFlag() {
+        String[] args = {"-pdf", "test.pdf", "-info"};
+        
+        ZugferdPdfA3Embedder.CommandLineArgs result = ZugferdPdfA3Embedder.parseArgs(args);
+        
+        assertEquals("test.pdf", result.sourcePdf);
+        assertNull(result.xmlPath);
+        assertNull(result.dest);
+        assertTrue(result.showInfo);
+    }
+    
+    @Test
+    void testParseArgsWithoutXml() {
+        String[] args = {"-pdf", "input.pdf", "-o", "output.pdf"};
+        
+        ZugferdPdfA3Embedder.CommandLineArgs result = ZugferdPdfA3Embedder.parseArgs(args);
+        
+        assertEquals("input.pdf", result.sourcePdf);
+        assertNull(result.xmlPath);
+        assertEquals("output.pdf", result.dest);
+        assertFalse(result.showInfo);
+    }
+    
+    @Test
+    void testParseArgsEmpty() {
+        String[] args = {};
+        
+        ZugferdPdfA3Embedder.CommandLineArgs result = ZugferdPdfA3Embedder.parseArgs(args);
+        
+        assertNull(result.sourcePdf);
+        assertNull(result.xmlPath);
+        assertNull(result.dest);
+        assertFalse(result.showInfo);
+    }
+    
+    @Test
+    void testRunInfoModeWithoutPdf() {
+        ByteArrayOutputStream errStream = new ByteArrayOutputStream();
+        PrintStream originalErr = System.err;
+        System.setErr(new PrintStream(errStream));
+        
+        try {
+            int exitCode = ZugferdPdfA3Embedder.runInfoMode(null);
+            
+            assertEquals(1, exitCode);
+            String error = errStream.toString();
+            assertTrue(error.contains("erforderlich"));
+        } finally {
+            System.setErr(originalErr);
+        }
+    }
+    
+    @Test
+    void testRunInfoModeWithNonExistentPdf() {
+        ByteArrayOutputStream errStream = new ByteArrayOutputStream();
+        PrintStream originalErr = System.err;
+        System.setErr(new PrintStream(errStream));
+        
+        try {
+            int exitCode = ZugferdPdfA3Embedder.runInfoMode("nonexistent.pdf");
+            
+            assertEquals(1, exitCode);
+            String error = errStream.toString();
+            assertTrue(error.contains("Fehler"));
+        } finally {
+            System.setErr(originalErr);
+        }
+    }
+    
+    @Test
+    void testRunEmbedModeWithoutRequiredParams() {
+        ByteArrayOutputStream errStream = new ByteArrayOutputStream();
+        PrintStream originalErr = System.err;
+        System.setErr(new PrintStream(errStream));
+        
+        try {
+            int exitCode = ZugferdPdfA3Embedder.runEmbedMode(null, null, null);
+            
+            assertEquals(1, exitCode);
+            String error = errStream.toString();
+            assertTrue(error.contains("erforderlich"));
+        } finally {
+            System.setErr(originalErr);
+        }
+    }
+    
+    @Test
+    void testRunEmbedModeWithOnlyPdf() {
+        ByteArrayOutputStream errStream = new ByteArrayOutputStream();
+        PrintStream originalErr = System.err;
+        System.setErr(new PrintStream(errStream));
+        
+        try {
+            int exitCode = ZugferdPdfA3Embedder.runEmbedMode("input.pdf", null, null);
+            
+            assertEquals(1, exitCode);
+            String error = errStream.toString();
+            assertTrue(error.contains("erforderlich"));
+        } finally {
+            System.setErr(originalErr);
+        }
+    }
+    
+    @Test
+    void testRunEmbedModeWithNonExistentPdf() {
+        ByteArrayOutputStream errStream = new ByteArrayOutputStream();
+        PrintStream originalErr = System.err;
+        System.setErr(new PrintStream(errStream));
+        
+        try {
+            int exitCode = ZugferdPdfA3Embedder.runEmbedMode(
+                "nonexistent.pdf", "output.pdf", "test.xml");
+            
+            assertEquals(1, exitCode);
+            String error = errStream.toString();
+            assertTrue(error.contains("Fehler"));
+        } finally {
+            System.setErr(originalErr);
+        }
+    }
+    
+    @Test
+    void testSetupUtf8Output() {
+        // This test just ensures the method doesn't throw exceptions
+        assertDoesNotThrow(() -> ZugferdPdfA3Embedder.setupUtf8Output());
+    }
+    
+    @Test
+    void testRunEmbedModeSuccess(@TempDir Path tempDir) throws Exception {
         // Erstelle Test-PDF
         Path pdfPath = tempDir.resolve("input.pdf");
         com.itextpdf.kernel.pdf.PdfWriter writer = 
@@ -36,27 +172,22 @@ class ZugferdPdfA3EmbedderTest {
         System.setOut(new PrintStream(outputStream));
         
         try {
-            String[] args = {
-                "-pdf", pdfPath.toString(),
-                "-xml", xmlPath.toString(),
-                "-o", outputPath.toString()
-            };
+            int exitCode = ZugferdPdfA3Embedder.runEmbedMode(
+                pdfPath.toString(), 
+                outputPath.toString(), 
+                xmlPath.toString());
             
-            ZugferdPdfA3Embedder.main(args);
-            
+            assertEquals(0, exitCode);
             String output = outputStream.toString();
-            assertTrue(output.contains("Input PDF") || output.contains("erstellt"),
-                       "Sollte Erfolgsmeldung enthalten");
-            
-            // Prüfe dass Output-Datei existiert
-            assertTrue(Files.exists(outputPath), "Output PDF sollte existieren");
+            assertTrue(output.contains("Input PDF") || output.contains("erstellt"));
+            assertTrue(Files.exists(outputPath));
         } finally {
             System.setOut(originalOut);
         }
     }
     
     @Test
-    void testMainWithMetadataOnlyMode(@TempDir Path tempDir) throws Exception {
+    void testRunEmbedModeMetadataOnly(@TempDir Path tempDir) throws Exception {
         // Erstelle Test-PDF mit eingebetteter Datei
         Path pdfPath = tempDir.resolve("existing.pdf");
         com.itextpdf.kernel.pdf.PdfWriter writer = 
@@ -114,19 +245,17 @@ class ZugferdPdfA3EmbedderTest {
         System.setOut(new PrintStream(outputStream));
         
         try {
-            String[] args = {
-                "-pdf", pdfPath.toString(),
-                "-o", outputPath.toString()
-            };
+            int exitCode = ZugferdPdfA3Embedder.runEmbedMode(
+                pdfPath.toString(), 
+                outputPath.toString(), 
+                null);
             
-            ZugferdPdfA3Embedder.main(args);
-            
+            assertEquals(0, exitCode);
             String output = outputStream.toString();
             assertTrue(output.contains("XMP-Metadaten aktualisiert") || 
-                       output.contains("Input PDF"),
-                       "Sollte Metadaten-Update-Meldung enthalten");
+                       output.contains("Input PDF"));
             
-            assertTrue(Files.exists(outputPath), "Output PDF sollte existieren");
+            assertTrue(Files.exists(outputPath));
             
             // Verifiziere dass Änderungen vorgenommen wurden
             com.itextpdf.kernel.pdf.PdfReader reader = 
@@ -144,93 +273,37 @@ class ZugferdPdfA3EmbedderTest {
                 resultEmbedded.getAsArray(com.itextpdf.kernel.pdf.PdfName.Names);
             
             com.itextpdf.kernel.pdf.PdfString resultFileName = resultArray.getAsString(0);
-            assertEquals("factur-x.xml", resultFileName.getValue(),
-                        "Dateiname sollte auf factur-x.xml geändert sein");
+            assertEquals("factur-x.xml", resultFileName.getValue());
             
             resultDoc.close();
         } finally {
             System.setOut(originalOut);
         }
     }
-
     
     @Test
-    void testPdfEmbedderWithExistingCorrectFilename(@org.junit.jupiter.api.io.TempDir Path tempDir) 
-            throws Exception {
-        // PDF mit bereits korrektem factur-x.xml Namen
+    void testRunInfoModeSuccess(@TempDir Path tempDir) throws Exception {
+        // Erstelle Test-PDF
         Path pdfPath = tempDir.resolve("test.pdf");
         com.itextpdf.kernel.pdf.PdfWriter writer = 
-            new com.itextpdf.kernel.pdf.PdfWriter(pdfPath.toString());
+            new com.itextpdf.kernel.pdf.PdfWriter(pdfPath.toFile());
         com.itextpdf.kernel.pdf.PdfDocument pdfDoc = 
             new com.itextpdf.kernel.pdf.PdfDocument(writer);
         pdfDoc.addNewPage();
-        
-        // Embedded File Stream mit text/xml
-        byte[] testData = "<?xml version=\"1.0\"?>".getBytes();
-        com.itextpdf.kernel.pdf.PdfStream embeddedStream = 
-            new com.itextpdf.kernel.pdf.PdfStream(testData);
-        embeddedStream.put(com.itextpdf.kernel.pdf.PdfName.Type,
-                          com.itextpdf.kernel.pdf.PdfName.EmbeddedFile);
-        embeddedStream.put(com.itextpdf.kernel.pdf.PdfName.Subtype,
-                          new com.itextpdf.kernel.pdf.PdfName("text/xml"));
-        embeddedStream.makeIndirect(pdfDoc);
-        
-        // EF Dictionary
-        com.itextpdf.kernel.pdf.PdfDictionary efDict = 
-            new com.itextpdf.kernel.pdf.PdfDictionary();
-        efDict.put(com.itextpdf.kernel.pdf.PdfName.F, embeddedStream);
-        efDict.put(new com.itextpdf.kernel.pdf.PdfName("UF"), embeddedStream);
-        
-        // FileSpec mit bereits korrektem Namen
-        com.itextpdf.kernel.pdf.PdfDictionary fileSpec = 
-            new com.itextpdf.kernel.pdf.PdfDictionary();
-        fileSpec.put(com.itextpdf.kernel.pdf.PdfName.Type,
-                    com.itextpdf.kernel.pdf.PdfName.Filespec);
-        fileSpec.put(com.itextpdf.kernel.pdf.PdfName.F,
-                    new com.itextpdf.kernel.pdf.PdfString("factur-x.xml"));
-        fileSpec.put(new com.itextpdf.kernel.pdf.PdfName("UF"),
-                    new com.itextpdf.kernel.pdf.PdfString("factur-x.xml"));
-        fileSpec.put(com.itextpdf.kernel.pdf.PdfName.EF, efDict);
-        fileSpec.put(new com.itextpdf.kernel.pdf.PdfName("AFRelationship"),
-                    new com.itextpdf.kernel.pdf.PdfName("Data"));
-        fileSpec.makeIndirect(pdfDoc);
-        
-        // Names Array
-        com.itextpdf.kernel.pdf.PdfArray namesArray = 
-            new com.itextpdf.kernel.pdf.PdfArray();
-        namesArray.add(new com.itextpdf.kernel.pdf.PdfString("factur-x.xml"));
-        namesArray.add(fileSpec);
-        
-        // Embedded Files Dictionary
-        com.itextpdf.kernel.pdf.PdfDictionary embeddedFiles = 
-            new com.itextpdf.kernel.pdf.PdfDictionary();
-        embeddedFiles.put(com.itextpdf.kernel.pdf.PdfName.Names, namesArray);
-        
-        // Names Dictionary
-        com.itextpdf.kernel.pdf.PdfDictionary names = 
-            new com.itextpdf.kernel.pdf.PdfDictionary();
-        names.put(com.itextpdf.kernel.pdf.PdfName.EmbeddedFiles, embeddedFiles);
-        
-        pdfDoc.getCatalog().getPdfObject().put(
-            com.itextpdf.kernel.pdf.PdfName.Names, names);
         pdfDoc.close();
         
-        // Update Metadata (sollte nichts ändern am Namen)
-        Path outputPath = tempDir.resolve("output.pdf");
-        com.itextpdf.kernel.pdf.PdfReader reader = 
-            new com.itextpdf.kernel.pdf.PdfReader(pdfPath.toString());
-        com.itextpdf.kernel.pdf.PdfWriter outWriter = 
-            new com.itextpdf.kernel.pdf.PdfWriter(outputPath.toString());
-        com.itextpdf.kernel.pdf.PdfDocument resultDoc = 
-            new com.itextpdf.kernel.pdf.PdfDocument(reader, outWriter);
+        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+        PrintStream originalOut = System.out;
+        System.setOut(new PrintStream(outputStream));
         
-        PdfEmbedder embedder = new PdfEmbedder();
-        embedder.updateMetadataOnly(resultDoc);
-        
-        resultDoc.close();
-        
-        // Verifiziere dass Name korrekt bleibt
-        assertTrue(java.nio.file.Files.exists(outputPath),
-                  "Output PDF sollte existieren");
+        try {
+            int exitCode = ZugferdPdfA3Embedder.runInfoMode(pdfPath.toString());
+            
+            assertEquals(0, exitCode);
+            String output = outputStream.toString();
+            assertTrue(output.contains("PDF Analyse") || output.contains("Eingebettete Dateien"));
+        } finally {
+            System.setOut(originalOut);
+        }
     }
 }
