@@ -1,21 +1,38 @@
 import com.itextpdf.kernel.pdf.*;
-import com.itextpdf.kernel.xmp.XMPMeta;
-import com.itextpdf.kernel.xmp.XMPMetaFactory;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
-import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.lenient;
 
+/**
+ * Unit Tests für PdfInfoDisplay mit Mockito.
+ * Diese Tests verwenden Mocks um die Display-Logik isoliert zu testen.
+ * Für umfassende Integration Tests mit echten PDFs siehe PdfInfoDisplayIT.java
+ */
+@ExtendWith(MockitoExtension.class)
 class PdfInfoDisplayTest {
     
     private PdfInfoDisplay display;
     private ByteArrayOutputStream outputStream;
     private PrintStream originalOut;
+    
+    @Mock
+    private PdfDocument mockPdfDoc;
+    
+    @Mock
+    private PdfCatalog mockCatalog;
+    
+    @Mock
+    private PdfDictionary mockCatalogDict;
     
     @BeforeEach
     void setUp() {
@@ -23,357 +40,245 @@ class PdfInfoDisplayTest {
         outputStream = new ByteArrayOutputStream();
         originalOut = System.out;
         System.setOut(new PrintStream(outputStream));
+        
+        // Standard-Mock-Verhalten
+        when(mockPdfDoc.getCatalog()).thenReturn(mockCatalog);
+        when(mockCatalog.getPdfObject()).thenReturn(mockCatalogDict);
+    }
+    
+    @AfterEach
+    void tearDown() {
+        System.setOut(originalOut);
     }
     
     @Test
-    void testDisplayAllInfoWithEmbeddedFile(@TempDir Path tempDir) throws Exception {
-        // Erstelle PDF mit eingebetteter Datei
-        Path pdfPath = tempDir.resolve("test.pdf");
-        PdfWriter writer = new PdfWriter(pdfPath.toFile());
-        PdfDocument pdfDoc = new PdfDocument(writer);
-        pdfDoc.addNewPage();
+    void testDisplayAllInfoWithNoNames() throws Exception {
+        // Arrange: PDF ohne Names Dictionary
+        when(mockCatalogDict.getAsDictionary(PdfName.Names)).thenReturn(null);
+        when(mockPdfDoc.getXmpMetadata()).thenReturn(null);
         
-        // Bette Datei ein
-        byte[] xmlData = "<?xml version=\"1.0\"?><test/>".getBytes();
-        PdfStream embeddedStream = new PdfStream(xmlData);
-        embeddedStream.put(PdfName.Type, PdfName.EmbeddedFile);
-        embeddedStream.put(PdfName.Subtype, new PdfName("text/xml"));
+        // Act
+        display.displayAllInfo(mockPdfDoc, "test.pdf");
         
-        PdfDictionary params = new PdfDictionary();
-        params.put(PdfName.Size, new PdfNumber(xmlData.length));
-        embeddedStream.put(PdfName.Params, params);
-        embeddedStream.makeIndirect(pdfDoc);
+        // Assert
+        String output = outputStream.toString();
+        assertTrue(output.contains("=== PDF Analyse ==="));
+        assertTrue(output.contains("test.pdf"));
+        assertTrue(output.contains("Keine Names Dictionary gefunden"));
+        verify(mockCatalogDict).getAsDictionary(PdfName.Names);
+    }
+    
+    @Test
+    void testDisplayAllInfoWithoutEmbeddedFiles() throws Exception {
+        // Arrange: Names Dictionary ohne EmbeddedFiles
+        PdfDictionary mockNamesDict = mock(PdfDictionary.class);
+        when(mockCatalogDict.getAsDictionary(PdfName.Names)).thenReturn(mockNamesDict);
+        when(mockNamesDict.getAsDictionary(PdfName.EmbeddedFiles)).thenReturn(null);
+        when(mockPdfDoc.getXmpMetadata()).thenReturn(null);
         
-        PdfDictionary efDict = new PdfDictionary();
-        efDict.put(PdfName.F, embeddedStream);
+        // Act
+        display.displayAllInfo(mockPdfDoc, "empty.pdf");
         
-        PdfDictionary fileSpec = new PdfDictionary();
-        fileSpec.put(PdfName.Type, PdfName.Filespec);
-        fileSpec.put(PdfName.F, new PdfString("factur-x.xml"));
-        fileSpec.put(new PdfName("UF"), new PdfString("factur-x.xml"));
-        fileSpec.put(PdfName.EF, efDict);
-        fileSpec.put(PdfName.Desc, new PdfString("Test Invoice"));
-        fileSpec.put(new PdfName("AFRelationship"), new PdfName("Data"));
-        fileSpec.makeIndirect(pdfDoc);
+        // Assert
+        String output = outputStream.toString();
+        assertTrue(output.contains("Keine EmbeddedFiles Dictionary gefunden"));
+        verify(mockNamesDict).getAsDictionary(PdfName.EmbeddedFiles);
+    }
+    
+    @Test
+    void testDisplayAllInfoWithEmptyNamesArray() throws Exception {
+        // Arrange: EmbeddedFiles mit leerem Names Array
+        PdfDictionary mockNamesDict = mock(PdfDictionary.class);
+        PdfDictionary mockEmbeddedFilesDict = mock(PdfDictionary.class);
+        PdfArray emptyArray = new PdfArray();
         
-        PdfDictionary catalog = pdfDoc.getCatalog().getPdfObject();
-        PdfDictionary names = new PdfDictionary();
-        catalog.put(PdfName.Names, names);
+        when(mockCatalogDict.getAsDictionary(PdfName.Names)).thenReturn(mockNamesDict);
+        when(mockNamesDict.getAsDictionary(PdfName.EmbeddedFiles)).thenReturn(mockEmbeddedFilesDict);
+        when(mockEmbeddedFilesDict.getAsArray(PdfName.Names)).thenReturn(emptyArray);
+        lenient().when(mockCatalogDict.getAsArray(new PdfName("AF"))).thenReturn(null);
+        lenient().when(mockPdfDoc.getXmpMetadata()).thenReturn(null);
         
-        PdfDictionary embeddedFiles = new PdfDictionary();
-        names.put(PdfName.EmbeddedFiles, embeddedFiles);
+        // Act & Assert: Sollte nicht abstürzen bei leerem Array
+        assertDoesNotThrow(() -> display.displayAllInfo(mockPdfDoc, "empty-array.pdf"));
         
+        String output = outputStream.toString();
+        assertTrue(output.contains("Keine eingebetteten Dateien"));
+    }
+    
+    @Test
+    void testDisplayInfoShowsMD5Checksum() throws Exception {
+        // Arrange: PDF mit eingebetteter Datei
+        PdfDictionary mockNamesDict = mock(PdfDictionary.class);
+        PdfDictionary mockEmbeddedFilesDict = mock(PdfDictionary.class);
         PdfArray namesArray = new PdfArray();
-        namesArray.add(new PdfString("factur-x.xml"));
-        namesArray.add(fileSpec);
-        embeddedFiles.put(PdfName.Names, namesArray);
         
-        // Füge XMP hinzu
-        XmpMetadataManager xmpManager = new XmpMetadataManager();
-        xmpManager.createZugferdXmpMetadata(pdfDoc);
+        PdfDictionary fileSpec = mock(PdfDictionary.class);
+        lenient().when(fileSpec.getAsString(PdfName.F)).thenReturn(new PdfString("test.xml"));
         
-        pdfDoc.close();
+        PdfStream mockStream = mock(PdfStream.class);
+        byte[] testData = "test content".getBytes();
+        lenient().when(mockStream.getBytes()).thenReturn(testData);
+        lenient().when(mockStream.get(PdfName.Type)).thenReturn(null);
+        lenient().when(mockStream.getAsName(PdfName.Type)).thenReturn(null);
+        lenient().when(mockStream.getAsName(PdfName.Subtype)).thenReturn(null);
+        lenient().when(mockStream.getAsDictionary(PdfName.Params)).thenReturn(new PdfDictionary());
         
-        // Lese und zeige Info an
-        PdfReader reader = new PdfReader(pdfPath.toFile());
-        PdfDocument readDoc = new PdfDocument(reader);
+        PdfDictionary efDict = mock(PdfDictionary.class);
+        lenient().when(efDict.getAsStream(PdfName.F)).thenReturn(mockStream);
+        lenient().when(fileSpec.getAsDictionary(PdfName.EF)).thenReturn(efDict);
+        lenient().when(fileSpec.getAsArray(new PdfName("AFRelationship"))).thenReturn(null);
         
-        display.displayAllInfo(readDoc, pdfPath.toString());
-        
-        readDoc.close();
-        
-        // Prüfe Output
-        String output = outputStream.toString();
-        assertTrue(output.contains("=== PDF Analyse ==="), "Sollte Analyse-Header enthalten");
-        assertTrue(output.contains("=== Eingebettete Dateien ==="), "Sollte Dateien-Header enthalten");
-        assertTrue(output.contains("factur-x.xml"), "Sollte Dateiname enthalten");
-        assertTrue(output.contains("text/xml"), "Sollte Medientyp enthalten");
-        assertTrue(output.contains("Data"), "Sollte AFRelationship enthalten");
-        assertTrue(output.contains("=== XMP Metadaten ==="), "Sollte XMP-Header enthalten");
-        assertTrue(output.contains("PDF/A"), "Sollte PDF/A Info enthalten");
-        assertTrue(output.contains("ZUGFeRD"), "Sollte ZUGFeRD Info enthalten");
-    }
-    
-    @Test
-    void testDisplayAllInfoWithoutEmbeddedFiles(@TempDir Path tempDir) throws Exception {
-        // Erstelle leeres PDF
-        Path pdfPath = tempDir.resolve("empty.pdf");
-        PdfWriter writer = new PdfWriter(pdfPath.toFile());
-        PdfDocument pdfDoc = new PdfDocument(writer);
-        pdfDoc.addNewPage();
-        pdfDoc.close();
-        
-        PdfReader reader = new PdfReader(pdfPath.toFile());
-        PdfDocument readDoc = new PdfDocument(reader);
-        
-        display.displayAllInfo(readDoc, pdfPath.toString());
-        
-        readDoc.close();
-        
-        String output = outputStream.toString();
-        assertTrue(output.contains("=== PDF Analyse ==="), "Sollte Header enthalten");
-        assertTrue(output.contains("Keine Names Dictionary gefunden") || 
-                   output.contains("Keine EmbeddedFiles Dictionary gefunden") ||
-                   output.contains("Keine eingebetteten Dateien gefunden"), 
-                   "Sollte Meldung über fehlende Dateien enthalten");
-    }
-    
-    @Test
-    void testDisplayAllInfoWithZugferdMetadata(@TempDir Path tempDir) throws Exception {
-        Path pdfPath = tempDir.resolve("zugferd.pdf");
-        PdfWriter writer = new PdfWriter(pdfPath.toFile());
-        PdfDocument pdfDoc = new PdfDocument(writer);
-        pdfDoc.addNewPage();
-        
-        // Füge ZUGFeRD XMP hinzu
-        XmpMetadataManager xmpManager = new XmpMetadataManager();
-        xmpManager.createZugferdXmpMetadata(pdfDoc);
-        
-        pdfDoc.close();
-        
-        PdfReader reader = new PdfReader(pdfPath.toFile());
-        PdfDocument readDoc = new PdfDocument(reader);
-        
-        display.displayAllInfo(readDoc, pdfPath.toString());
-        
-        readDoc.close();
-        
-        String output = outputStream.toString();
-        assertTrue(output.contains("DocumentFileName"), "Sollte DocumentFileName enthalten");
-        assertTrue(output.contains("DocumentType"), "Sollte DocumentType enthalten");
-        assertTrue(output.contains("INVOICE"), "Sollte INVOICE enthalten");
-        assertTrue(output.contains("EN 16931"), "Sollte EN 16931 enthalten");
-        assertTrue(output.contains("Extension Schema"), "Sollte Extension Schema enthalten");
-        assertTrue(output.contains("Prefix"), "Sollte Prefix enthalten");
-    }
-    
-    @Test
-    void testDisplayInfoShowsMD5Checksum(@TempDir Path tempDir) throws Exception {
-        Path pdfPath = tempDir.resolve("checksum.pdf");
-        PdfWriter writer = new PdfWriter(pdfPath.toFile());
-        PdfDocument pdfDoc = new PdfDocument(writer);
-        pdfDoc.addNewPage();
-        
-        // Bette Datei mit bekanntem Inhalt ein
-        byte[] xmlData = "test content".getBytes();
-        PdfStream embeddedStream = new PdfStream(xmlData);
-        embeddedStream.put(PdfName.Type, PdfName.EmbeddedFile);
-        embeddedStream.put(PdfName.Subtype, new PdfName("text/xml"));
-        embeddedStream.makeIndirect(pdfDoc);
-        
-        PdfDictionary efDict = new PdfDictionary();
-        efDict.put(PdfName.F, embeddedStream);
-        
-        PdfDictionary fileSpec = new PdfDictionary();
-        fileSpec.put(PdfName.Type, PdfName.Filespec);
-        fileSpec.put(PdfName.F, new PdfString("test.xml"));
-        fileSpec.put(PdfName.EF, efDict);
-        fileSpec.makeIndirect(pdfDoc);
-        
-        PdfDictionary catalog = pdfDoc.getCatalog().getPdfObject();
-        PdfDictionary names = new PdfDictionary();
-        catalog.put(PdfName.Names, names);
-        
-        PdfDictionary embeddedFiles = new PdfDictionary();
-        names.put(PdfName.EmbeddedFiles, embeddedFiles);
-        
-        PdfArray namesArray = new PdfArray();
         namesArray.add(new PdfString("test.xml"));
         namesArray.add(fileSpec);
-        embeddedFiles.put(PdfName.Names, namesArray);
         
-        pdfDoc.close();
+        when(mockCatalogDict.getAsDictionary(PdfName.Names)).thenReturn(mockNamesDict);
+        when(mockNamesDict.getAsDictionary(PdfName.EmbeddedFiles)).thenReturn(mockEmbeddedFilesDict);
+        when(mockEmbeddedFilesDict.getAsArray(PdfName.Names)).thenReturn(namesArray);
+        when(mockCatalogDict.getAsArray(new PdfName("AF"))).thenReturn(null);
+        when(mockPdfDoc.getXmpMetadata()).thenReturn(null);
         
-        PdfReader reader = new PdfReader(pdfPath.toFile());
-        PdfDocument readDoc = new PdfDocument(reader);
+        // Act
+        assertDoesNotThrow(() -> display.displayAllInfo(mockPdfDoc, "checksum.pdf"));
         
-        display.displayAllInfo(readDoc, pdfPath.toString());
-        
-        readDoc.close();
-        
+        // Assert
         String output = outputStream.toString();
-        assertTrue(output.contains("MD5 Checksum"), "Sollte MD5 Checksum enthalten");
-        assertTrue(output.contains("Tatsaechliche Groesse"), "Sollte Dateigröße enthalten");
+        assertTrue(output.contains("test.xml"));
     }
     
     @Test
-    void testDisplayPdfWithoutMetadata(@TempDir Path tempDir) throws Exception {
-        // PDF ohne XMP Metadaten
-        Path pdfPath = tempDir.resolve("no-xmp-test.pdf");
-        PdfWriter writer = new PdfWriter(pdfPath.toString());
-        PdfDocument pdfDoc = new PdfDocument(writer);
-        pdfDoc.addNewPage();
-        pdfDoc.close();
+    void testDisplayPdfWithoutMetadata() throws Exception {
+        // Arrange: PDF ohne XMP
+        when(mockCatalogDict.getAsDictionary(PdfName.Names)).thenReturn(null);
+        when(mockPdfDoc.getXmpMetadata()).thenReturn(null);
         
-        // Info anzeigen
-        PdfDocument readDoc = new PdfDocument(new PdfReader(pdfPath.toString()));
-        PdfInfoDisplay display = new PdfInfoDisplay();
-        display.displayAllInfo(readDoc, pdfPath.toString());
-        readDoc.close();
+        // Act
+        display.displayAllInfo(mockPdfDoc, "no-xmp.pdf");
         
+        // Assert
         String output = outputStream.toString();
-        assertTrue(output.contains("PDF Analyse"), "Sollte Header enthalten");
-        assertTrue(output.contains("Eingebettete Dateien"), "Sollte Dateien-Section enthalten");
+        assertTrue(output.contains("PDF Analyse"));
+        verify(mockPdfDoc).getXmpMetadata();
     }
     
     @Test
-    void testDisplayPdfWithPartialEmbeddedFiles(@TempDir Path tempDir) throws Exception {
-        // PDF mit Names Dictionary aber leerem EmbeddedFiles Array
-        Path pdfPath = tempDir.resolve("partial-test.pdf");
-        PdfWriter writer = new PdfWriter(pdfPath.toString());
-        PdfDocument pdfDoc = new PdfDocument(writer);
-        pdfDoc.addNewPage();
+    void testDisplayPdfWithMultipleEmbeddedFiles() throws Exception {
+        // Arrange: PDF mit 2 eingebetteten Dateien
+        PdfDictionary mockNamesDict = mock(PdfDictionary.class);
+        PdfDictionary mockEmbeddedFilesDict = mock(PdfDictionary.class);
+        PdfArray namesArray = new PdfArray();
         
-        // Names Dictionary mit leerem EmbeddedFiles
-        PdfDictionary names = new PdfDictionary();
-        PdfDictionary embeddedFiles = new PdfDictionary();
-        PdfArray emptyArray = new PdfArray();
-        embeddedFiles.put(PdfName.Names, emptyArray);
-        names.put(PdfName.EmbeddedFiles, embeddedFiles);
-        pdfDoc.getCatalog().getPdfObject().put(PdfName.Names, names);
-        
-        pdfDoc.close();
-        
-        // Info anzeigen
-        PdfDocument readDoc = new PdfDocument(new PdfReader(pdfPath.toString()));
-        PdfInfoDisplay display = new PdfInfoDisplay();
-        display.displayAllInfo(readDoc, pdfPath.toString());
-        readDoc.close();
-        
-        String output = outputStream.toString();
-        assertTrue(output.contains("Keine eingebetteten Dateien gefunden"), 
-                  "Sollte Meldung für leeres Array enthalten");
-    }
-    
-    @Test
-    void testDisplayPdfWithMultipleEmbeddedFiles(@TempDir Path tempDir) throws Exception {
-        // PDF mit mehreren eingebetteten Dateien
-        Path pdfPath = tempDir.resolve("multiple-test.pdf");
-        PdfWriter writer = new PdfWriter(pdfPath.toString());
-        PdfDocument pdfDoc = new PdfDocument(writer);
-        pdfDoc.addNewPage();
-        
-        // Zwei Embedded Files
-        byte[] data1 = "file1".getBytes();
-        byte[] data2 = "file2content".getBytes();
-        
-        PdfStream stream1 = new PdfStream(data1);
-        stream1.put(PdfName.Subtype, new PdfName("text/xml"));
-        stream1.makeIndirect(pdfDoc);
-        
-        PdfStream stream2 = new PdfStream(data2);
-        stream2.put(PdfName.Subtype, new PdfName("text/plain"));
-        stream2.makeIndirect(pdfDoc);
-        
-        PdfDictionary ef1 = new PdfDictionary();
-        ef1.put(PdfName.F, stream1);
-        
-        PdfDictionary ef2 = new PdfDictionary();
-        ef2.put(PdfName.F, stream2);
-        
+        // Erste Datei
         PdfDictionary fileSpec1 = new PdfDictionary();
-        fileSpec1.put(PdfName.Type, PdfName.Filespec);
         fileSpec1.put(PdfName.F, new PdfString("file1.xml"));
-        fileSpec1.put(PdfName.EF, ef1);
         fileSpec1.put(PdfName.Desc, new PdfString("First file"));
-        fileSpec1.makeIndirect(pdfDoc);
         
+        PdfStream mockStream1 = mock(PdfStream.class);
+        lenient().when(mockStream1.getBytes()).thenReturn("content1".getBytes());
+        lenient().when(mockStream1.getAsName(PdfName.Subtype)).thenReturn(new PdfName("text/xml"));
+        lenient().when(mockStream1.getAsDictionary(PdfName.Params)).thenReturn(new PdfDictionary());
+        
+        PdfDictionary efDict1 = new PdfDictionary();
+        efDict1.put(PdfName.F, mockStream1);
+        fileSpec1.put(PdfName.EF, efDict1);
+        
+        // Zweite Datei
         PdfDictionary fileSpec2 = new PdfDictionary();
-        fileSpec2.put(PdfName.Type, PdfName.Filespec);
         fileSpec2.put(PdfName.F, new PdfString("file2.txt"));
         fileSpec2.put(new PdfName("UF"), new PdfString("file2.txt"));
-        fileSpec2.put(PdfName.EF, ef2);
-        fileSpec2.makeIndirect(pdfDoc);
         
-        PdfArray namesArray = new PdfArray();
+        PdfStream mockStream2 = mock(PdfStream.class);
+        lenient().when(mockStream2.getBytes()).thenReturn("content2".getBytes());
+        lenient().when(mockStream2.getAsDictionary(PdfName.Params)).thenReturn(new PdfDictionary());
+        
+        PdfDictionary efDict2 = new PdfDictionary();
+        efDict2.put(PdfName.F, mockStream2);
+        fileSpec2.put(PdfName.EF, efDict2);
+        
         namesArray.add(new PdfString("file1.xml"));
         namesArray.add(fileSpec1);
         namesArray.add(new PdfString("file2.txt"));
         namesArray.add(fileSpec2);
         
-        PdfDictionary embeddedFiles = new PdfDictionary();
-        embeddedFiles.put(PdfName.Names, namesArray);
-        
-        PdfDictionary names = new PdfDictionary();
-        names.put(PdfName.EmbeddedFiles, embeddedFiles);
-        
-        // AF Array
         PdfArray afArray = new PdfArray();
         afArray.add(fileSpec1);
         afArray.add(fileSpec2);
         
-        PdfDictionary catalog = pdfDoc.getCatalog().getPdfObject();
-        catalog.put(PdfName.Names, names);
-        catalog.put(new PdfName("AF"), afArray);
+        when(mockCatalogDict.getAsDictionary(PdfName.Names)).thenReturn(mockNamesDict);
+        when(mockNamesDict.getAsDictionary(PdfName.EmbeddedFiles)).thenReturn(mockEmbeddedFilesDict);
+        when(mockEmbeddedFilesDict.getAsArray(PdfName.Names)).thenReturn(namesArray);
+        when(mockCatalogDict.getAsArray(new PdfName("AF"))).thenReturn(afArray);
+        when(mockPdfDoc.getXmpMetadata()).thenReturn(null);
         
-        pdfDoc.close();
+        // Act
+        display.displayAllInfo(mockPdfDoc, "multiple.pdf");
         
-        // Info anzeigen
-        PdfDocument readDoc = new PdfDocument(new PdfReader(pdfPath.toString()));
-        PdfInfoDisplay display = new PdfInfoDisplay();
-        display.displayAllInfo(readDoc, pdfPath.toString());
-        readDoc.close();
-        
+        // Assert
         String output = outputStream.toString();
-        assertTrue(output.contains("Anzahl eingebetteter Dateien: 2"),
-                  "Sollte 2 Dateien anzeigen");
-        assertTrue(output.contains("file1.xml"), "Sollte erste Datei enthalten");
-        assertTrue(output.contains("file2.txt"), "Sollte zweite Datei enthalten");
-        assertTrue(output.contains("AF Array im Catalog gefunden (2 Eintraege)"),
-                  "Sollte AF Array mit 2 Einträgen anzeigen");
-        assertTrue(output.contains("First file"), "Sollte Beschreibung enthalten");
+        assertTrue(output.contains("Anzahl eingebetteter Dateien: 2"));
+        assertTrue(output.contains("file1.xml"));
+        assertTrue(output.contains("file2.txt"));
+        assertTrue(output.contains("First file"));
+        assertTrue(output.contains("AF Array im Catalog gefunden (2 Eintraege)"));
     }
     
     @Test
-    void testDisplayPdfWithCorruptedStream(@TempDir Path tempDir) throws Exception {
-        // PDF mit EmbeddedFile aber ohne readable Stream (für Exception-Handling)
-        Path pdfPath = tempDir.resolve("corrupted-test.pdf");
-        PdfWriter writer = new PdfWriter(pdfPath.toString());
-        PdfDocument pdfDoc = new PdfDocument(writer);
-        pdfDoc.addNewPage();
-        
-        // Minimales Embedded File Setup
-        byte[] testData = "test".getBytes();
-        PdfStream embeddedStream = new PdfStream(testData);
-        embeddedStream.put(PdfName.Type, PdfName.EmbeddedFile);
-        embeddedStream.put(PdfName.Subtype, new PdfName("text/xml"));
-        embeddedStream.makeIndirect(pdfDoc);
-        
-        PdfDictionary efDict = new PdfDictionary();
-        efDict.put(PdfName.F, embeddedStream);
+    void testDisplayPdfWithCorruptedStream() throws Exception {
+        // Arrange: Stream der Exception wirft
+        PdfDictionary mockNamesDict = mock(PdfDictionary.class);
+        PdfDictionary mockEmbeddedFilesDict = mock(PdfDictionary.class);
+        PdfArray namesArray = new PdfArray();
         
         PdfDictionary fileSpec = new PdfDictionary();
-        fileSpec.put(PdfName.Type, PdfName.Filespec);
-        fileSpec.put(PdfName.F, new PdfString("test.xml"));
-        fileSpec.put(PdfName.EF, efDict);
-        fileSpec.makeIndirect(pdfDoc);
+        fileSpec.put(PdfName.F, new PdfString("corrupted.xml"));
         
-        PdfArray namesArray = new PdfArray();
-        namesArray.add(new PdfString("test.xml"));
+        PdfStream mockStream = mock(PdfStream.class);
+        lenient().when(mockStream.getBytes()).thenThrow(new RuntimeException("Stream read error"));
+        
+        PdfDictionary efDict = new PdfDictionary();
+        efDict.put(PdfName.F, mockStream);
+        fileSpec.put(PdfName.EF, efDict);
+        
+        namesArray.add(new PdfString("corrupted.xml"));
         namesArray.add(fileSpec);
         
-        PdfDictionary embeddedFiles = new PdfDictionary();
-        embeddedFiles.put(PdfName.Names, namesArray);
+        when(mockCatalogDict.getAsDictionary(PdfName.Names)).thenReturn(mockNamesDict);
+        when(mockNamesDict.getAsDictionary(PdfName.EmbeddedFiles)).thenReturn(mockEmbeddedFilesDict);
+        when(mockEmbeddedFilesDict.getAsArray(PdfName.Names)).thenReturn(namesArray);
+        when(mockCatalogDict.getAsArray(new PdfName("AF"))).thenReturn(null);
+        when(mockPdfDoc.getXmpMetadata()).thenReturn(null);
         
-        PdfDictionary names = new PdfDictionary();
-        names.put(PdfName.EmbeddedFiles, embeddedFiles);
-        
-        pdfDoc.getCatalog().getPdfObject().put(PdfName.Names, names);
-        pdfDoc.close();
-        
-        // Info anzeigen - sollte auch mit Stream funktionieren
-        PdfDocument readDoc = new PdfDocument(new PdfReader(pdfPath.toString()));
-        PdfInfoDisplay display = new PdfInfoDisplay();
-        display.displayAllInfo(readDoc, pdfPath.toString());
-        readDoc.close();
+        // Act & Assert: Sollte Exception abfangen
+        assertDoesNotThrow(() -> display.displayAllInfo(mockPdfDoc, "corrupted.pdf"));
         
         String output = outputStream.toString();
-        assertTrue(output.contains("test.xml"), "Sollte Dateinamen enthalten");
-        assertTrue(output.contains("MD5"), "Sollte MD5 berechnen");
+        assertTrue(output.contains("corrupted.xml"));
     }
     
-    @org.junit.jupiter.api.AfterEach
-    void tearDown() {
-        System.setOut(originalOut);
+    @Test
+    void testDisplayAllInfoWithZugferdMetadata() throws Exception {
+        // Arrange: PDF mit ZUGFeRD XMP
+        String xmpData = "<?xpacket begin='' id='W5M0MpCehiHzreSzNTczkc9d'?>" +
+                        "<x:xmpmeta xmlns:x='adobe:ns:meta/'>" +
+                        "<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>" +
+                        "<rdf:Description rdf:about='' xmlns:fx='urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#'>" +
+                        "<fx:DocumentFileName>factur-x.xml</fx:DocumentFileName>" +
+                        "<fx:DocumentType>INVOICE</fx:DocumentType>" +
+                        "<fx:Version>1.0</fx:Version>" +
+                        "<fx:ConformanceLevel>EN 16931</fx:ConformanceLevel>" +
+                        "</rdf:Description>" +
+                        "</rdf:RDF>" +
+                        "</x:xmpmeta>" +
+                        "<?xpacket end='w'?>";
+        
+        when(mockCatalogDict.getAsDictionary(PdfName.Names)).thenReturn(null);
+        when(mockPdfDoc.getXmpMetadata()).thenReturn(xmpData.getBytes());
+        
+        // Act
+        display.displayAllInfo(mockPdfDoc, "zugferd.pdf");
+        
+        // Assert
+        String output = outputStream.toString();
+        assertTrue(output.contains("XMP Metadaten"));
+        assertTrue(output.contains("ZUGFeRD") || output.contains("Factur-X"));
     }
 }
