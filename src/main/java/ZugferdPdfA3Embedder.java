@@ -88,11 +88,10 @@ public class ZugferdPdfA3Embedder {
             PdfWriter writer = new PdfWriter(dest);
             PdfDocument pdfDoc = new PdfDocument(reader, writer);
 
-            // XMP-Metadaten für ZUGFeRD/Factur-X hinzufügen
-            addZugferdXmpMetadata(pdfDoc);
-
             // XML-Datei einbetten nach ZUGFeRD/Factur-X Spezifikation (nur wenn angegeben)
             if (xmlPath != null) {
+                // XMP-Metadaten für ZUGFeRD/Factur-X hinzufügen
+                addZugferdXmpMetadata(pdfDoc);
                 byte[] xmlData = Files.readAllBytes(Paths.get(xmlPath));
                 
                 // Embedded File Stream erstellen
@@ -146,7 +145,11 @@ public class ZugferdPdfA3Embedder {
                 afArray.add(fileSpec);
                 catalog.put(new PdfName("AF"), afArray);
             } else {
-                // Kein XML angegeben - ändere Dateinamen im FileSpec auf factur-x.xml
+                // Kein XML angegeben - lösche alte XMP und erstelle neue mit factur-x.xml Verweis
+                // Alte XMP komplett durch neue ersetzen
+                addZugferdXmpMetadata(pdfDoc);
+                
+                // Ändere Dateinamen im FileSpec auf factur-x.xml
                 PdfDictionary catalog = pdfDoc.getCatalog().getPdfObject();
                 PdfDictionary names = catalog.getAsDictionary(PdfName.Names);
                 
@@ -168,6 +171,15 @@ public class ZugferdPdfA3Embedder {
                                 if (fileSpec != null) {
                                     fileSpec.put(PdfName.F, new PdfString("factur-x.xml"));
                                     fileSpec.put(new PdfName("UF"), new PdfString("factur-x.xml"));
+                                    
+                                    // Korrigiere Medientyp auf text/xml (falls falsch)
+                                    PdfDictionary ef = fileSpec.getAsDictionary(PdfName.EF);
+                                    if (ef != null) {
+                                        PdfStream embeddedStream = ef.getAsStream(PdfName.F);
+                                        if (embeddedStream != null) {
+                                            embeddedStream.put(PdfName.Subtype, new PdfName("text/xml"));
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -187,75 +199,8 @@ public class ZugferdPdfA3Embedder {
     }
 
     private static void addZugferdXmpMetadata(PdfDocument pdfDoc) throws Exception {
-        // Bestehende XMP-Metadaten lesen oder neu erstellen
-        byte[] existingXmp = pdfDoc.getXmpMetadata();
-        String baseXmpString;
-        
-        if (existingXmp != null && existingXmp.length > 0) {
-            // XMP existiert bereits - als String einlesen und erweitern
-            baseXmpString = new String(existingXmp, "UTF-8");
-            
-            // Prüfen, ob bereits ZUGFeRD Metadaten vorhanden sind
-            if (baseXmpString.contains("pdfaExtension:schemas") && 
-                (baseXmpString.contains("ZUGFeRD") || baseXmpString.contains("factur-x") || baseXmpString.contains("ferd"))) {
-                // ZUGFeRD Metadaten existieren bereits - nichts ändern
-                return;
-            }
-            
-            // ZUGFeRD Extension Schema vor dem schließenden </rdf:Description> einfügen
-            String zugferdExtension = 
-                "      <fx:DocumentFileName xmlns:fx='urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#'>factur-x.xml</fx:DocumentFileName>\n" +
-                "      <fx:DocumentType xmlns:fx='urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#'>INVOICE</fx:DocumentType>\n" +
-                "      <fx:Version xmlns:fx='urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#'>1.0</fx:Version>\n" +
-                "      <fx:ConformanceLevel xmlns:fx='urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#'>EN 16931</fx:ConformanceLevel>\n" +
-                "      <pdfaExtension:schemas xmlns:pdfaExtension='http://www.aiim.org/pdfa/ns/extension/'\n" +
-                "                             xmlns:pdfaSchema='http://www.aiim.org/pdfa/ns/schema#'\n" +
-                "                             xmlns:pdfaProperty='http://www.aiim.org/pdfa/ns/property#'>\n" +
-                "        <rdf:Bag xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>\n" +
-                "          <rdf:li rdf:parseType='Resource'>\n" +
-                "            <pdfaSchema:schema>ZUGFeRD PDFA Extension Schema</pdfaSchema:schema>\n" +
-                "            <pdfaSchema:namespaceURI>urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#</pdfaSchema:namespaceURI>\n" +
-                "            <pdfaSchema:prefix>fx</pdfaSchema:prefix>\n" +
-                "            <pdfaSchema:property>\n" +
-                "              <rdf:Seq>\n" +
-                "                <rdf:li rdf:parseType='Resource'>\n" +
-                "                  <pdfaProperty:name>DocumentFileName</pdfaProperty:name>\n" +
-                "                  <pdfaProperty:valueType>Text</pdfaProperty:valueType>\n" +
-                "                  <pdfaProperty:category>external</pdfaProperty:category>\n" +
-                "                  <pdfaProperty:description>name of the embedded xml invoice file</pdfaProperty:description>\n" +
-                "                </rdf:li>\n" +
-                "                <rdf:li rdf:parseType='Resource'>\n" +
-                "                  <pdfaProperty:name>DocumentType</pdfaProperty:name>\n" +
-                "                  <pdfaProperty:valueType>Text</pdfaProperty:valueType>\n" +
-                "                  <pdfaProperty:category>external</pdfaProperty:category>\n" +
-                "                  <pdfaProperty:description>INVOICE</pdfaProperty:description>\n" +
-                "                </rdf:li>\n" +
-                "                <rdf:li rdf:parseType='Resource'>\n" +
-                "                  <pdfaProperty:name>Version</pdfaProperty:name>\n" +
-                "                  <pdfaProperty:valueType>Text</pdfaProperty:valueType>\n" +
-                "                  <pdfaProperty:category>external</pdfaProperty:category>\n" +
-                "                  <pdfaProperty:description>The actual version of the ZUGFeRD XML schema</pdfaProperty:description>\n" +
-                "                </rdf:li>\n" +
-                "                <rdf:li rdf:parseType='Resource'>\n" +
-                "                  <pdfaProperty:name>ConformanceLevel</pdfaProperty:name>\n" +
-                "                  <pdfaProperty:valueType>Text</pdfaProperty:valueType>\n" +
-                "                  <pdfaProperty:category>external</pdfaProperty:category>\n" +
-                "                  <pdfaProperty:description>The conformance level of the ZUGFeRD XML instance</pdfaProperty:description>\n" +
-                "                </rdf:li>\n" +
-                "              </rdf:Seq>\n" +
-                "            </pdfaSchema:property>\n" +
-                "          </rdf:li>\n" +
-                "        </rdf:Bag>\n" +
-                "      </pdfaExtension:schemas>\n";
-            
-            // Vor dem ersten </rdf:Description> einfügen
-            int insertPos = baseXmpString.indexOf("</rdf:Description>");
-            if (insertPos > 0) {
-                baseXmpString = baseXmpString.substring(0, insertPos) + zugferdExtension + baseXmpString.substring(insertPos);
-            }
-        } else {
-            // Keine XMP vorhanden - komplett neu erstellen
-            baseXmpString = "<?xpacket begin='\uFEFF' id='W5M0MpCehiHzreSzNTczkc9d'?>\n" +
+        // XMP-Metadaten komplett neu erstellen
+        String baseXmpString = "<?xpacket begin='\uFEFF' id='W5M0MpCehiHzreSzNTczkc9d'?>\n" +
                 "<x:xmpmeta xmlns:x='adobe:ns:meta/'>\n" +
                 "  <rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>\n" +
                 "    <rdf:Description rdf:about=''\n" +
@@ -311,7 +256,6 @@ public class ZugferdPdfA3Embedder {
                 "  </rdf:RDF>\n" +
                 "</x:xmpmeta>\n" +
                 "<?xpacket end='w'?>";
-        }
         
         XMPMeta xmp = XMPMetaFactory.parseFromString(baseXmpString);
         pdfDoc.setXmpMetadata(xmp);
