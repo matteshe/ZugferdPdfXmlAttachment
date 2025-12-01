@@ -41,7 +41,7 @@ public class ZugferdPdfA3Embedder {
                 PdfReader reader = new PdfReader(sourcePdf);
                 PdfDocument pdfDoc = new PdfDocument(reader);
                 
-                System.out.println("=== PDF FileSpec Dictionary Informationen ===");
+                System.out.println("=== PDF Analyse ===");
                 System.out.println("PDF: " + sourcePdf);
                 System.out.println();
                 
@@ -289,6 +289,9 @@ public class ZugferdPdfA3Embedder {
     }
 
     private static void displayEmbeddedFiles(PdfDocument pdfDoc) {
+        System.out.println("=== Eingebettete Dateien ===");
+        System.out.println();
+        
         PdfDictionary catalog = pdfDoc.getCatalog().getPdfObject();
         
         // Names Dictionary prüfen
