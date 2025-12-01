@@ -109,27 +109,54 @@ Das Projekt ist in vier spezialisierte Klassen aufgeteilt:
 
 ## Tests und Code Coverage
 
-Das Projekt verfügt über umfassende Unit Tests mit JUnit 5, Mockito und JaCoCo:
+Das Projekt verfügt über umfassende Unit Tests und Integration Tests mit JUnit 5, Mockito und JaCoCo:
 
 ### Test-Struktur
 
+Das Projekt unterscheidet zwischen **Unit Tests** (schnelle Tests mit Mocks) und **Integration Tests** (umfassende Tests mit echten PDF-Objekten):
+
+#### Unit Tests (*Test.java)
+Laufen bei `mvn test` und Pre-Commit:
 - **XmpMetadataManagerTest**: 3 Tests für XMP-Metadaten-Erstellung
 - **PdfEmbedderTest**: 3 Tests für XML-Einbettung und Metadaten-Update
-- **PdfInfoDisplayTest**: 4 Tests für Informationsanzeige
-- **ZugferdPdfA3EmbedderTest**: 2 Tests für CLI-Integration
+- **PdfInfoDisplayTest**: 8 Tests für Informationsanzeige
+- **ZugferdPdfA3EmbedderTest**: 3 Tests für CLI-Integration
 
-**Gesamt**: 12 Unit Tests
+**Gesamt**: 17 Unit Tests
+
+#### Integration Tests (*IT.java)
+Laufen nur bei `mvn verify` (Pre-Commit Hook):
+- **PdfEmbedderIT**: 3 Integration Tests mit echten PDFs
+  - Vollständiger XML-Embedding-Workflow
+  - Metadaten-Korrektur-Workflow
+  - End-to-End-Workflow
+- **PdfInfoDisplayIT**: 2 Integration Tests
+  - Komplettes ZUGFeRD PDF mit Validierung
+  - PDF ohne Names Tree
+
+**Gesamt**: 5 Integration Tests
 
 ### Tests ausführen
 
+**Nur Unit Tests (schnell):**
 ```bash
 mvn test
+```
+
+**Alle Tests inkl. Integration Tests:**
+```bash
+mvn verify
+```
+
+**Einzelne Test-Klasse ausführen:**
+```bash
+mvn test -Dtest=PdfEmbedderTest
 ```
 
 ### Coverage-Report generieren
 
 ```bash
-mvn clean test jacoco:report
+mvn clean verify jacoco:report
 ```
 
 Der HTML-Report wird generiert unter: `target/site/jacoco/index.html`
@@ -137,14 +164,33 @@ Der HTML-Report wird generiert unter: `target/site/jacoco/index.html`
 ### Coverage-Ziele
 
 - **Mindestabdeckung**: 80% Line Coverage (konfiguriert in JaCoCo)
-- **Aktuell erreicht**: 79% Line Coverage (knapp unter dem Ziel), 47% Branch Coverage
+- **Aktuell erreicht**: >80% Line Coverage
 - **Alle 4 Klassen** haben Testabdeckung
+- **Coverage-Check**: Automatisch bei `mvn verify` (blockiert Build bei <80%)
+
+### Pre-Commit Hook
+
+Das Projekt nutzt einen Git Pre-Commit Hook, der automatisch Tests und Coverage prüft:
+
+```bash
+# Hook installiert in: .git/hooks/pre-commit (Bash)
+# Hook installiert in: .git/hooks/pre-commit.ps1 (PowerShell)
+```
+
+**Funktionsweise:**
+- Führt `mvn verify` vor jedem Commit aus
+- Blockiert Commit wenn Tests fehlschlagen oder Coverage <80%
+- Kann mit `git commit --no-verify` umgangen werden
+
+**Dokumentation:** Siehe `PRE-COMMIT-HOOK.md`
 
 ### Dependencies
 
 - **JUnit 5** (5.10.1): Test-Framework
-- **Mockito** (5.7.0): Mocking-Framework
+- **Mockito** (5.7.0): Mocking-Framework (für zukünftige Unit Tests)
 - **JaCoCo** (0.8.11): Coverage-Tool
+- **Maven Surefire** (3.2.2): Unit Test Runner
+- **Maven Failsafe** (3.2.2): Integration Test Runner
 
 ## Parameter-Übersicht
 
@@ -197,7 +243,7 @@ Der `-info` Parameter zeigt folgende Informationen an:
 - Version: 1.0
 - Namespace: `urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#`
 - Dateiname: `factur-x.xml`
-- AFRelationship: Alternative
+- AFRelationship: **Data** (gemäß Factur-X 1.07.2 Spezifikation)
 
 ### PDF/A-3 Konformität
 

@@ -152,6 +152,7 @@ class ZugferdPdfA3EmbedderTest {
             System.setOut(originalOut);
         }
     }
+
     
     @Test
     void testPdfEmbedderWithExistingCorrectFilename(@org.junit.jupiter.api.io.TempDir Path tempDir) 
