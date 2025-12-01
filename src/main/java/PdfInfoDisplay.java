@@ -82,11 +82,13 @@ public class PdfInfoDisplay {
     private void displayFileSpecDetails(PdfDictionary fileSpec) {
         if (fileSpec == null) return;
         
+        PdfName type = fileSpec.getAsName(PdfName.Type);
         PdfString f = fileSpec.getAsString(PdfName.F);
         PdfString uf = fileSpec.getAsString(new PdfName("UF"));
         PdfString desc = fileSpec.getAsString(PdfName.Desc);
         PdfName afRel = fileSpec.getAsName(new PdfName("AFRelationship"));
         
+        if (type != null) System.out.println("Type: " + type.getValue());
         if (f != null) System.out.println("F (Filename): " + f.getValue());
         if (uf != null) System.out.println("UF (Unicode Filename): " + uf.getValue());
         if (desc != null) System.out.println("Desc (Description): " + desc.getValue());
@@ -109,7 +111,12 @@ public class PdfInfoDisplay {
      */
     private void displayEmbeddedStreamDetails(PdfStream embeddedStream) {
         // Stream Details
+        PdfName type = embeddedStream.getAsName(PdfName.Type);
         PdfName subtype = embeddedStream.getAsName(PdfName.Subtype);
+        
+        if (type != null) {
+            System.out.println("    Type: " + type.getValue());
+        }
         if (subtype != null) {
             System.out.println("    Subtype: " + subtype.getValue());
         }
