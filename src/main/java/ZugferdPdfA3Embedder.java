@@ -14,6 +14,7 @@ public class ZugferdPdfA3Embedder {
         String sourcePdf = null;
         String dest = null;
         String xmlPath = null;
+        boolean showInfo = false;
 
         // Parse command-line arguments
         for (int i = 0; i < args.length; i++) {
@@ -23,6 +24,26 @@ public class ZugferdPdfA3Embedder {
                 xmlPath = args[++i];
             } else if (args[i].equals("-o") && i + 1 < args.length) {
                 dest = args[++i];
+            } else if (args[i].equals("-info")) {
+                showInfo = true;
+            }
+        }
+
+        // Info-Modus: zeigt Informationen über FileSpec Dictionaries an
+        if (showInfo) {
+            if (sourcePdf == null) {
+                System.err.println("Fehler: Parameter -pdf ist erforderlich für -info!");
+                System.err.println("Verwendung: java ZugferdPdfA3Embedder -pdf <input.pdf> -info");
+                System.exit(1);
+            }
+            
+            try {
+                displayFileSpecInfo(sourcePdf);
+                System.exit(0);
+            } catch (Exception e) {
+                System.err.println("Fehler beim Lesen der PDF-Datei: " + e.getMessage());
+                e.printStackTrace();
+                System.exit(1);
             }
         }
 
@@ -30,6 +51,7 @@ public class ZugferdPdfA3Embedder {
         if (sourcePdf == null || dest == null) {
             System.err.println("Fehler: Parameter -pdf und -o sind erforderlich!");
             System.err.println("Verwendung: java ZugferdPdfA3Embedder -pdf <input.pdf> [-xml <invoice.xml>] -o <output.pdf>");
+            System.err.println("           java ZugferdPdfA3Embedder -pdf <input.pdf> -info");
             System.exit(1);
         }
 
@@ -254,5 +276,115 @@ public class ZugferdPdfA3Embedder {
         } catch (Exception e) {
             return "";
         }
+    }
+
+    private static void displayFileSpecInfo(String pdfPath) throws IOException {
+        PdfReader reader = new PdfReader(pdfPath);
+        PdfDocument pdfDoc = new PdfDocument(reader);
+        
+        System.out.println("=== PDF FileSpec Dictionary Informationen ===");
+        System.out.println("PDF: " + pdfPath);
+        System.out.println();
+        
+        // Catalog holen
+        PdfDictionary catalog = pdfDoc.getCatalog().getPdfObject();
+        
+        // Names Dictionary prüfen
+        PdfDictionary names = catalog.getAsDictionary(PdfName.Names);
+        if (names == null) {
+            System.out.println("Keine Names Dictionary gefunden.");
+            pdfDoc.close();
+            return;
+        }
+        
+        // EmbeddedFiles Dictionary prüfen
+        PdfDictionary embeddedFiles = names.getAsDictionary(PdfName.EmbeddedFiles);
+        if (embeddedFiles == null) {
+            System.out.println("Keine EmbeddedFiles Dictionary gefunden.");
+            pdfDoc.close();
+            return;
+        }
+        
+        // Names Array auslesen
+        PdfArray namesArray = embeddedFiles.getAsArray(PdfName.Names);
+        if (namesArray == null || namesArray.size() == 0) {
+            System.out.println("Keine eingebetteten Dateien gefunden.");
+            pdfDoc.close();
+            return;
+        }
+        
+        System.out.println("Anzahl eingebetteter Dateien: " + (namesArray.size() / 2));
+        System.out.println();
+        
+        // Durch alle FileSpecs iterieren (Namen und FileSpec Paare)
+        for (int i = 0; i < namesArray.size(); i += 2) {
+            String fileName = namesArray.getAsString(i).getValue();
+            PdfDictionary fileSpec = namesArray.getAsDictionary(i + 1);
+            
+            System.out.println("--- Eingebettete Datei " + ((i / 2) + 1) + " ---");
+            System.out.println("Dateiname: " + fileName);
+            
+            // FileSpec Dictionary Details
+            if (fileSpec != null) {
+                PdfString f = fileSpec.getAsString(PdfName.F);
+                PdfString uf = fileSpec.getAsString(new PdfName("UF"));
+                PdfString desc = fileSpec.getAsString(PdfName.Desc);
+                PdfName afRel = fileSpec.getAsName(new PdfName("AFRelationship"));
+                
+                if (f != null) System.out.println("F (Filename): " + f.getValue());
+                if (uf != null) System.out.println("UF (Unicode Filename): " + uf.getValue());
+                if (desc != null) System.out.println("Desc (Description): " + desc.getValue());
+                if (afRel != null) System.out.println("AFRelationship: " + afRel.getValue());
+                
+                // EF Dictionary (Embedded File Stream)
+                PdfDictionary ef = fileSpec.getAsDictionary(PdfName.EF);
+                if (ef != null) {
+                    System.out.println();
+                    System.out.println("  EF Dictionary:");
+                    PdfStream embeddedStream = ef.getAsStream(PdfName.F);
+                    if (embeddedStream != null) {
+                        // Stream Details
+                        PdfName subtype = embeddedStream.getAsName(PdfName.Subtype);
+                        if (subtype != null) {
+                            System.out.println("    Subtype: " + subtype.getValue());
+                        }
+                        
+                        // Params Dictionary
+                        PdfDictionary params = embeddedStream.getAsDictionary(PdfName.Params);
+                        if (params != null) {
+                            System.out.println("    Params:");
+                            PdfNumber size = params.getAsNumber(PdfName.Size);
+                            PdfString modDate = params.getAsString(PdfName.ModDate);
+                            PdfString checksum = params.getAsString(new PdfName("CheckSum"));
+                            
+                            if (size != null) System.out.println("      Size: " + size.longValue() + " Bytes");
+                            if (modDate != null) System.out.println("      ModDate: " + modDate.getValue());
+                            if (checksum != null) System.out.println("      CheckSum: " + checksum.getValue());
+                        }
+                        
+                        // Stream Länge
+                        try {
+                            byte[] streamData = embeddedStream.getBytes();
+                            System.out.println("    Tatsächliche Größe: " + streamData.length + " Bytes");
+                            
+                            // MD5 Prüfsumme berechnen
+                            String md5 = calculateMD5(streamData);
+                            System.out.println("    MD5 Checksum: " + md5);
+                        } catch (Exception e) {
+                            System.out.println("    Fehler beim Lesen der Stream-Daten: " + e.getMessage());
+                        }
+                    }
+                }
+            }
+            System.out.println();
+        }
+        
+        // AF Array im Catalog prüfen
+        PdfArray afArray = catalog.getAsArray(new PdfName("AF"));
+        if (afArray != null && afArray.size() > 0) {
+            System.out.println("AF Array im Catalog gefunden (" + afArray.size() + " Einträge)");
+        }
+        
+        pdfDoc.close();
     }
 }

@@ -31,22 +31,36 @@ mvn clean install
 
 ## Verwendung
 
-Das Programm erfordert zwei Parameter, der dritte ist optional:
+Das Programm unterstützt folgende Modi:
+
+### Modi
+
+1. **Einbetten-Modus**: Bettet ZUGFeRD XML in PDF ein
+2. **Metadaten-Modus**: Aktualisiert nur XMP-Metadaten (ohne XML)
+3. **Info-Modus**: Zeigt Informationen über eingebettete Dateien an
+
+### Parameter
 
 - `-pdf <input.pdf>` - Das Quell-PDF (muss PDF/A-3 konform sein) **[erforderlich]**
 - `-xml <invoice.xml>` - Die ZUGFeRD XML-Rechnung **[optional]**
-- `-o <output.pdf>` - Die Ausgabe-Datei **[erforderlich]**
+- `-o <output.pdf>` - Die Ausgabe-Datei **[erforderlich für Einbetten/Metadaten-Modus]**
+- `-info` - Zeigt Informationen über FileSpec Dictionaries an **[optional]**
 
 ### Beispiele
 
-Mit XML-Einbettung:
+**Mit XML-Einbettung:**
 ```bash
 mvn exec:java -D"exec.args=-pdf E-Rechnung.pdf -xml zugferd-invoice.xml -o rechnung-pdfa3.pdf"
 ```
 
-Nur XMP-Metadaten aktualisieren (ohne XML):
+**Nur XMP-Metadaten aktualisieren (ohne XML):**
 ```bash
 mvn exec:java -D"exec.args=-pdf E-Rechnung.pdf -o output.pdf"
+```
+
+**Informationen über eingebettete Dateien anzeigen:**
+```bash
+java -cp "target/classes;..." ZugferdPdfA3Embedder -pdf rechnung-pdfa3.pdf -info
 ```
 
 ### PowerShell
@@ -71,15 +85,29 @@ pdfattachment/
 └── rechnung-pdfa3.pdf (Ausgabe)
 ```
 
-## Parameter
+## Parameter-Übersicht
 
 | Parameter | Erforderlich | Beschreibung | Beispiel |
 |-----------|--------------|--------------|----------|
 | `-pdf` | Ja | Eingabe-PDF-Datei (PDF/A-3 konform) | `E-Rechnung.pdf` |
 | `-xml` | Nein | ZUGFeRD XML-Rechnungsdatei | `zugferd-invoice.xml` |
-| `-o` | Ja | Ausgabe-PDF-Datei | `rechnung-pdfa3.pdf` |
+| `-o` | Ja* | Ausgabe-PDF-Datei | `rechnung-pdfa3.pdf` |
+| `-info` | Nein | Zeigt Informationen über eingebettete Dateien | - |
 
-Wenn der `-xml` Parameter weggelassen wird, werden nur die XMP-Metadaten aktualisiert, ohne XML-Datei einzubetten.
+\* Nicht erforderlich im Info-Modus
+
+### Info-Modus Details
+
+Der `-info` Parameter zeigt folgende Informationen an:
+- Anzahl eingebetteter Dateien
+- Dateinamen (F und UF)
+- Beschreibung (Desc)
+- AFRelationship
+- MIME-Typ (Subtype)
+- Dateigröße (komprimiert und unkomprimiert)
+- ModDate (Änderungsdatum)
+- MD5 Checksum
+- AF Array im Catalog
 
 ## Technische Details
 
