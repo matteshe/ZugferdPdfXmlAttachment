@@ -99,6 +99,8 @@ pdfattachment/
 ### Info-Modus Details
 
 Der `-info` Parameter zeigt folgende Informationen an:
+
+**FileSpec Dictionary Informationen:**
 - Anzahl eingebetteter Dateien
 - Dateinamen (F und UF)
 - Beschreibung (Desc)
@@ -108,6 +110,13 @@ Der `-info` Parameter zeigt folgende Informationen an:
 - ModDate (Änderungsdatum)
 - MD5 Checksum
 - AF Array im Catalog
+
+**XMP Metadaten:**
+- PDF/A Informationen (Part, Conformance)
+- ZUGFeRD/Factur-X Properties (DocumentFileName, DocumentType, Version, ConformanceLevel)
+- ZUGFeRD Extension Schema (Schema Name, Namespace URI, Prefix)
+- Dublin Core Metadaten (Title, Creator, Subject)
+- XMP Basic Metadaten (CreateDate, ModifyDate, CreatorTool)
 
 ## Technische Details
 
