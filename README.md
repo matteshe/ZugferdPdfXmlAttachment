@@ -63,6 +63,11 @@ mvn exec:java -D"exec.args=-pdf E-Rechnung.pdf -o output.pdf"
 java -cp "target/classes;..." ZugferdPdfA3Embedder -pdf rechnung-pdfa3.pdf -info
 ```
 
+Oder verwenden Sie das mitgelieferte PowerShell-Hilfsskript:
+```powershell
+.\run-info.ps1 -pdf rechnung-pdfa3.pdf -info
+```
+
 ### PowerShell
 
 Bei Pfaden mit Leerzeichen in PowerShell:
@@ -100,7 +105,7 @@ pdfattachment/
 
 Der `-info` Parameter zeigt folgende Informationen an:
 
-**FileSpec Dictionary Informationen:**
+**Eingebettete Dateien:**
 - Anzahl eingebetteter Dateien
 - Dateinamen (F und UF)
 - Beschreibung (Desc)
@@ -117,6 +122,11 @@ Der `-info` Parameter zeigt folgende Informationen an:
 - ZUGFeRD Extension Schema (Schema Name, Namespace URI, Prefix)
 - Dublin Core Metadaten (Title, Creator, Subject)
 - XMP Basic Metadaten (CreateDate, ModifyDate, CreatorTool)
+
+**Hinweis zur Konsolen-Ausgabe:**
+- Die Ausgabe verwendet ASCII-Zeichen (ae, oe, ue) statt Umlauten für bessere Windows-Konsolen-Kompatibilität
+- Bei Verwendung von Windows Terminal oder VS Code werden die Zeichen korrekt dargestellt
+- Alternative: Ausgabe in Datei umleiten: `.\run-info.ps1 -pdf file.pdf -info | Out-File -Encoding UTF8 output.txt`
 
 ## Technische Details
 
@@ -161,6 +171,12 @@ Die generierten PDFs können mit folgenden Tools validiert werden:
 ### "PDF/A-3 Validierung fehlgeschlagen"
 - Das Eingabe-PDF muss bereits PDF/A-3 konform sein
 - Nutze Tools wie Adobe Preflight zur Vorvalidierung
+
+### Umlaute werden in der Konsole falsch dargestellt
+- Das ist eine bekannte Windows-Konsolen-Einschränkung
+- Die Anwendung verwendet ASCII-Ersatzzeichen (ae, oe, ue, ss) für maximale Kompatibilität
+- Für UTF-8-Ausgabe: Verwenden Sie Windows Terminal oder leiten Sie die Ausgabe in eine Datei um
+- PowerShell-Encoding: Das Skript `run-info.ps1` konfiguriert automatisch UTF-8 (Codepage 65001)
 
 ## Lizenz
 
