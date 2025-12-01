@@ -8,6 +8,11 @@ import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+/**
+ * Unit Tests für PdfEmbedder.
+ * Diese Tests nutzen echte PDF-Objekte für präzise Tests der Geschäftslogik.
+ * Für umfassende Integration Tests mit Dateisystem siehe PdfEmbedderIT.java
+ */
 class PdfEmbedderTest {
     
     private PdfEmbedder embedder;
