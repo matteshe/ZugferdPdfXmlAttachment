@@ -107,6 +107,45 @@ Das Projekt ist in vier spezialisierte Klassen aufgeteilt:
 - **XmpMetadataManager**: Erstellung und Verwaltung von ZUGFeRD XMP-Metadaten
 - **PdfInfoDisplay**: Anzeige von FileSpec und XMP-Informationen
 
+## Tests und Code Coverage
+
+Das Projekt verfügt über umfassende Unit Tests mit JUnit 5, Mockito und JaCoCo:
+
+### Test-Struktur
+
+- **XmpMetadataManagerTest**: 3 Tests für XMP-Metadaten-Erstellung
+- **PdfEmbedderTest**: 3 Tests für XML-Einbettung und Metadaten-Update
+- **PdfInfoDisplayTest**: 4 Tests für Informationsanzeige
+- **ZugferdPdfA3EmbedderTest**: 2 Tests für CLI-Integration
+
+**Gesamt**: 12 Unit Tests
+
+### Tests ausführen
+
+```bash
+mvn test
+```
+
+### Coverage-Report generieren
+
+```bash
+mvn clean test jacoco:report
+```
+
+Der HTML-Report wird generiert unter: `target/site/jacoco/index.html`
+
+### Coverage-Ziele
+
+- **Mindestabdeckung**: 80% Line Coverage (konfiguriert in JaCoCo)
+- **Aktuell erreicht**: 79% Line Coverage (knapp unter dem Ziel), 47% Branch Coverage
+- **Alle 4 Klassen** haben Testabdeckung
+
+### Dependencies
+
+- **JUnit 5** (5.10.1): Test-Framework
+- **Mockito** (5.7.0): Mocking-Framework
+- **JaCoCo** (0.8.11): Coverage-Tool
+
 ## Parameter-Übersicht
 
 | Parameter | Erforderlich | Beschreibung | Beispiel |
