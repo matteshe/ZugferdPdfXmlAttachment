@@ -53,7 +53,7 @@ class PdfInfoDisplayTest {
         fileSpec.put(new PdfName("UF"), new PdfString("factur-x.xml"));
         fileSpec.put(PdfName.EF, efDict);
         fileSpec.put(PdfName.Desc, new PdfString("Test Invoice"));
-        fileSpec.put(new PdfName("AFRelationship"), new PdfName("Alternative"));
+        fileSpec.put(new PdfName("AFRelationship"), new PdfName("Data"));
         fileSpec.makeIndirect(pdfDoc);
         
         PdfDictionary catalog = pdfDoc.getCatalog().getPdfObject();
@@ -88,7 +88,7 @@ class PdfInfoDisplayTest {
         assertTrue(output.contains("=== Eingebettete Dateien ==="), "Sollte Dateien-Header enthalten");
         assertTrue(output.contains("factur-x.xml"), "Sollte Dateiname enthalten");
         assertTrue(output.contains("text/xml"), "Sollte Medientyp enthalten");
-        assertTrue(output.contains("Alternative"), "Sollte AFRelationship enthalten");
+        assertTrue(output.contains("Data"), "Sollte AFRelationship enthalten");
         assertTrue(output.contains("=== XMP Metadaten ==="), "Sollte XMP-Header enthalten");
         assertTrue(output.contains("PDF/A"), "Sollte PDF/A Info enthalten");
         assertTrue(output.contains("ZUGFeRD"), "Sollte ZUGFeRD Info enthalten");

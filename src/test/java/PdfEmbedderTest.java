@@ -73,7 +73,7 @@ class PdfEmbedderTest {
         
         // Prüfe AFRelationship
         PdfName afRel = fileSpec.getAsName(new PdfName("AFRelationship"));
-        assertEquals("Alternative", afRel.getValue(), "AFRelationship sollte Alternative sein");
+        assertEquals("Data", afRel.getValue(), "AFRelationship sollte Data sein");
         
         // Prüfe Medientyp
         PdfDictionary ef = fileSpec.getAsDictionary(PdfName.EF);

@@ -99,7 +99,7 @@ public class PdfEmbedder {
         fileSpec.put(PdfName.F, new PdfString(FACTURX_FILENAME));
         fileSpec.put(new PdfName("UF"), new PdfString(FACTURX_FILENAME));
         fileSpec.put(PdfName.EF, efDict);
-        fileSpec.put(new PdfName("AFRelationship"), new PdfName("Alternative"));
+        fileSpec.put(new PdfName("AFRelationship"), new PdfName("Data"));
         fileSpec.put(PdfName.Desc, new PdfString("Factur-X Invoice"));
         fileSpec.makeIndirect(pdfDoc);
         
@@ -153,6 +153,9 @@ public class PdfEmbedder {
             if (fileSpec != null) {
                 fileSpec.put(PdfName.F, new PdfString(FACTURX_FILENAME));
                 fileSpec.put(new PdfName("UF"), new PdfString(FACTURX_FILENAME));
+                
+                // Setze AFRelationship auf "Data" (Factur-X Standard)
+                fileSpec.put(new PdfName("AFRelationship"), new PdfName("Data"));
                 
                 // Korrigiere Medientyp auf text/xml (falls falsch)
                 PdfDictionary ef = fileSpec.getAsDictionary(PdfName.EF);
