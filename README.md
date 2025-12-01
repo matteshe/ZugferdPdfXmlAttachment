@@ -193,7 +193,7 @@ Das Projekt nutzt einen Git Pre-Commit Hook, der automatisch Tests und Coverage 
 - Blockiert Commit wenn Tests fehlschlagen oder Coverage <80%
 - Kann mit `git commit --no-verify` umgangen werden
 
-**Dokumentation:** Siehe `PRE-COMMIT-HOOK.md`
+**Dokumentation:** Siehe [PRE-COMMIT-HOOK.md](PRE-COMMIT-HOOK.md)
 
 ### Dependencies
 
