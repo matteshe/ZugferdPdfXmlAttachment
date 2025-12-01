@@ -145,6 +145,34 @@ public class ZugferdPdfA3Embedder {
                 PdfArray afArray = new PdfArray();
                 afArray.add(fileSpec);
                 catalog.put(new PdfName("AF"), afArray);
+            } else {
+                // Kein XML angegeben - ändere Dateinamen im FileSpec auf factur-x.xml
+                PdfDictionary catalog = pdfDoc.getCatalog().getPdfObject();
+                PdfDictionary names = catalog.getAsDictionary(PdfName.Names);
+                
+                if (names != null) {
+                    PdfDictionary embeddedFiles = names.getAsDictionary(PdfName.EmbeddedFiles);
+                    if (embeddedFiles != null) {
+                        PdfArray namesArray = embeddedFiles.getAsArray(PdfName.Names);
+                        if (namesArray != null && namesArray.size() >= 2) {
+                            // Prüfe den Namen im Names Array
+                            PdfString firstName = namesArray.getAsString(0);
+                            if (firstName != null && !firstName.getValue().equals("factur-x.xml")) {
+                                // Hole den FileSpec
+                                PdfDictionary fileSpec = namesArray.getAsDictionary(1);
+                                
+                                // Ändere den Namen im Names Array
+                                namesArray.set(0, new PdfString("factur-x.xml"));
+                                
+                                // Ändere auch F und UF im FileSpec Dictionary
+                                if (fileSpec != null) {
+                                    fileSpec.put(PdfName.F, new PdfString("factur-x.xml"));
+                                    fileSpec.put(new PdfName("UF"), new PdfString("factur-x.xml"));
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             pdfDoc.close();
@@ -167,7 +195,13 @@ public class ZugferdPdfA3Embedder {
             // XMP existiert bereits - als String einlesen und erweitern
             baseXmpString = new String(existingXmp, "UTF-8");
             
-            // Prüfen, ob bereits pdfaid:conformance vorhanden ist, sonst nichts ändern
+            // Prüfen, ob bereits ZUGFeRD Metadaten vorhanden sind
+            if (baseXmpString.contains("pdfaExtension:schemas") && 
+                (baseXmpString.contains("ZUGFeRD") || baseXmpString.contains("factur-x") || baseXmpString.contains("ferd"))) {
+                // ZUGFeRD Metadaten existieren bereits - nichts ändern
+                return;
+            }
+            
             // ZUGFeRD Extension Schema vor dem schließenden </rdf:Description> einfügen
             String zugferdExtension = 
                 "      <fx:DocumentFileName xmlns:fx='urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#'>factur-x.xml</fx:DocumentFileName>\n" +
@@ -543,36 +577,71 @@ public class ZugferdPdfA3Embedder {
         boolean found = false;
         System.out.println("\nPDF/A Extension Schema:");
         
-        if (xmpString.contains("<pdfaSchema:schema>")) {
-            int schemaPos = xmpString.indexOf("<pdfaSchema:schema>");
-            if (schemaPos > 0) {
-                int endPos = xmpString.indexOf("</pdfaSchema:schema>", schemaPos);
-                if (endPos > 0) {
-                    String schemaName = xmpString.substring(schemaPos + 19, endPos);
-                    System.out.println("  Schema: " + schemaName);
-                    found = true;
-                }
+        // Suche nach Schema Name
+        if (xmpString.contains("ZUGFeRD PDFA Extension Schema")) {
+            System.out.println("  Schema: ZUGFeRD PDFA Extension Schema");
+            found = true;
+        }
+        
+        // Suche nach Namespace URI - flexibel
+        String[] possibleNamespaces = {
+            "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#",
+            "urn:ferd:pdfa:CrossIndustryDocument:invoice:1p0#",
+            "urn:zugferd:pdfa:CrossIndustryDocument:invoice:1p0#"
+        };
+        for (String ns : possibleNamespaces) {
+            if (xmpString.contains(ns)) {
+                System.out.println("  Namespace URI: " + ns);
+                found = true;
+                break;
             }
         }
-        if (xmpString.contains("<pdfaSchema:namespaceURI>")) {
-            int nsPos = xmpString.indexOf("<pdfaSchema:namespaceURI>");
-            if (nsPos > 0) {
-                int endPos = xmpString.indexOf("</pdfaSchema:namespaceURI>", nsPos);
-                if (endPos > 0) {
-                    String namespaceUri = xmpString.substring(nsPos + 25, endPos);
-                    System.out.println("  Namespace URI: " + namespaceUri);
-                    found = true;
-                }
-            }
-        }
-        if (xmpString.contains("<pdfaSchema:prefix>")) {
-            int prefixPos = xmpString.indexOf("<pdfaSchema:prefix>");
-            if (prefixPos > 0) {
-                int endPos = xmpString.indexOf("</pdfaSchema:prefix>", prefixPos);
-                if (endPos > 0) {
-                    String prefix = xmpString.substring(prefixPos + 19, endPos);
+        
+        // Suche nach Prefix - Variante 1: Als Tag <pdfaSchema:prefix>fx</pdfaSchema:prefix>
+        int prefixTagStart = xmpString.indexOf("Schema:prefix>");
+        boolean foundPrefixTag = false;
+        if (prefixTagStart > 0) {
+            int valueStart = prefixTagStart + 14; // nach "Schema:prefix>"
+            int valueEnd = xmpString.indexOf("<", valueStart);
+            if (valueEnd > valueStart && (valueEnd - valueStart) < 10) {
+                String prefix = xmpString.substring(valueStart, valueEnd).trim();
+                if (!prefix.isEmpty() && prefix.length() <= 5) {
                     System.out.println("  Prefix: " + prefix);
                     found = true;
+                    foundPrefixTag = true;
+                }
+            }
+        }
+        
+        // Variante 2: Als Attribut pdfaSchema:prefix="zf" (nur wenn Tag nicht gefunden)
+        if (!foundPrefixTag) {
+            int prefixAttr = xmpString.indexOf(":prefix=\"");
+            if (prefixAttr > 0) {
+                int valueStart = prefixAttr + 9; // nach ':prefix="'
+                int valueEnd = xmpString.indexOf("\"", valueStart);
+                if (valueEnd > valueStart && (valueEnd - valueStart) < 10) {
+                    String prefix = xmpString.substring(valueStart, valueEnd).trim();
+                    if (!prefix.isEmpty() && prefix.length() <= 5) {
+                        System.out.println("  Prefix: " + prefix);
+                        found = true;
+                        foundPrefixTag = true;
+                    }
+                }
+            }
+        }
+        
+        // Variante 3: Mit einfachen Anführungszeichen (nur wenn noch nicht gefunden)
+        if (!foundPrefixTag) {
+            int prefixAttr = xmpString.indexOf(":prefix='");
+            if (prefixAttr > 0) {
+                int valueStart = prefixAttr + 9; // nach ":prefix='"
+                int valueEnd = xmpString.indexOf("'", valueStart);
+                if (valueEnd > valueStart && (valueEnd - valueStart) < 10) {
+                    String prefix = xmpString.substring(valueStart, valueEnd).trim();
+                    if (!prefix.isEmpty() && prefix.length() <= 5) {
+                        System.out.println("  Prefix: " + prefix);
+                        found = true;
+                    }
                 }
             }
         }
