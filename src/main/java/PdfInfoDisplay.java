@@ -116,6 +116,15 @@ public class PdfInfoDisplay {
         
         if (type != null) {
             System.out.println("    Type: " + type.getValue());
+        } else {
+            // Prüfe ob Type vorhanden ist aber nicht als Name gespeichert
+            PdfObject typeObj = embeddedStream.get(PdfName.Type);
+            if (typeObj != null) {
+                System.out.println("    Type: " + typeObj.toString());
+            } else {
+                // Type ist optional bei Streams, wird oft weggelassen
+                System.out.println("    Type: (nicht gesetzt - implizit EmbeddedFile)");
+            }
         }
         if (subtype != null) {
             System.out.println("    Subtype: " + subtype.getValue());
