@@ -38,7 +38,17 @@ public class ZugferdPdfA3Embedder {
             }
             
             try {
-                displayFileSpecInfo(sourcePdf);
+                PdfReader reader = new PdfReader(sourcePdf);
+                PdfDocument pdfDoc = new PdfDocument(reader);
+                
+                System.out.println("=== PDF FileSpec Dictionary Informationen ===");
+                System.out.println("PDF: " + sourcePdf);
+                System.out.println();
+                
+                displayEmbeddedFiles(pdfDoc);
+                displayXmpMetadata(pdfDoc);
+                
+                pdfDoc.close();
                 System.exit(0);
             } catch (Exception e) {
                 System.err.println("Fehler beim Lesen der PDF-Datei: " + e.getMessage());
@@ -278,22 +288,13 @@ public class ZugferdPdfA3Embedder {
         }
     }
 
-    private static void displayFileSpecInfo(String pdfPath) throws IOException {
-        PdfReader reader = new PdfReader(pdfPath);
-        PdfDocument pdfDoc = new PdfDocument(reader);
-        
-        System.out.println("=== PDF FileSpec Dictionary Informationen ===");
-        System.out.println("PDF: " + pdfPath);
-        System.out.println();
-        
-        // Catalog holen
+    private static void displayEmbeddedFiles(PdfDocument pdfDoc) {
         PdfDictionary catalog = pdfDoc.getCatalog().getPdfObject();
         
         // Names Dictionary prüfen
         PdfDictionary names = catalog.getAsDictionary(PdfName.Names);
         if (names == null) {
             System.out.println("Keine Names Dictionary gefunden.");
-            pdfDoc.close();
             return;
         }
         
@@ -301,7 +302,6 @@ public class ZugferdPdfA3Embedder {
         PdfDictionary embeddedFiles = names.getAsDictionary(PdfName.EmbeddedFiles);
         if (embeddedFiles == null) {
             System.out.println("Keine EmbeddedFiles Dictionary gefunden.");
-            pdfDoc.close();
             return;
         }
         
@@ -309,7 +309,6 @@ public class ZugferdPdfA3Embedder {
         PdfArray namesArray = embeddedFiles.getAsArray(PdfName.Names);
         if (namesArray == null || namesArray.size() == 0) {
             System.out.println("Keine eingebetteten Dateien gefunden.");
-            pdfDoc.close();
             return;
         }
         
@@ -324,58 +323,7 @@ public class ZugferdPdfA3Embedder {
             System.out.println("--- Eingebettete Datei " + ((i / 2) + 1) + " ---");
             System.out.println("Dateiname: " + fileName);
             
-            // FileSpec Dictionary Details
-            if (fileSpec != null) {
-                PdfString f = fileSpec.getAsString(PdfName.F);
-                PdfString uf = fileSpec.getAsString(new PdfName("UF"));
-                PdfString desc = fileSpec.getAsString(PdfName.Desc);
-                PdfName afRel = fileSpec.getAsName(new PdfName("AFRelationship"));
-                
-                if (f != null) System.out.println("F (Filename): " + f.getValue());
-                if (uf != null) System.out.println("UF (Unicode Filename): " + uf.getValue());
-                if (desc != null) System.out.println("Desc (Description): " + desc.getValue());
-                if (afRel != null) System.out.println("AFRelationship: " + afRel.getValue());
-                
-                // EF Dictionary (Embedded File Stream)
-                PdfDictionary ef = fileSpec.getAsDictionary(PdfName.EF);
-                if (ef != null) {
-                    System.out.println();
-                    System.out.println("  EF Dictionary:");
-                    PdfStream embeddedStream = ef.getAsStream(PdfName.F);
-                    if (embeddedStream != null) {
-                        // Stream Details
-                        PdfName subtype = embeddedStream.getAsName(PdfName.Subtype);
-                        if (subtype != null) {
-                            System.out.println("    Subtype: " + subtype.getValue());
-                        }
-                        
-                        // Params Dictionary
-                        PdfDictionary params = embeddedStream.getAsDictionary(PdfName.Params);
-                        if (params != null) {
-                            System.out.println("    Params:");
-                            PdfNumber size = params.getAsNumber(PdfName.Size);
-                            PdfString modDate = params.getAsString(PdfName.ModDate);
-                            PdfString checksum = params.getAsString(new PdfName("CheckSum"));
-                            
-                            if (size != null) System.out.println("      Size: " + size.longValue() + " Bytes");
-                            if (modDate != null) System.out.println("      ModDate: " + modDate.getValue());
-                            if (checksum != null) System.out.println("      CheckSum: " + checksum.getValue());
-                        }
-                        
-                        // Stream Länge
-                        try {
-                            byte[] streamData = embeddedStream.getBytes();
-                            System.out.println("    Tatsächliche Größe: " + streamData.length + " Bytes");
-                            
-                            // MD5 Prüfsumme berechnen
-                            String md5 = calculateMD5(streamData);
-                            System.out.println("    MD5 Checksum: " + md5);
-                        } catch (Exception e) {
-                            System.out.println("    Fehler beim Lesen der Stream-Daten: " + e.getMessage());
-                        }
-                    }
-                }
-            }
+            displayFileSpecDetails(fileSpec);
             System.out.println();
         }
         
@@ -384,9 +332,68 @@ public class ZugferdPdfA3Embedder {
         if (afArray != null && afArray.size() > 0) {
             System.out.println("AF Array im Catalog gefunden (" + afArray.size() + " Einträge)");
         }
-        
-        // XMP Metadaten auslesen
         System.out.println();
+    }
+
+    private static void displayFileSpecDetails(PdfDictionary fileSpec) {
+        if (fileSpec == null) return;
+        
+        PdfString f = fileSpec.getAsString(PdfName.F);
+        PdfString uf = fileSpec.getAsString(new PdfName("UF"));
+        PdfString desc = fileSpec.getAsString(PdfName.Desc);
+        PdfName afRel = fileSpec.getAsName(new PdfName("AFRelationship"));
+        
+        if (f != null) System.out.println("F (Filename): " + f.getValue());
+        if (uf != null) System.out.println("UF (Unicode Filename): " + uf.getValue());
+        if (desc != null) System.out.println("Desc (Description): " + desc.getValue());
+        if (afRel != null) System.out.println("AFRelationship: " + afRel.getValue());
+        
+        // EF Dictionary (Embedded File Stream)
+        PdfDictionary ef = fileSpec.getAsDictionary(PdfName.EF);
+        if (ef != null) {
+            System.out.println();
+            System.out.println("  EF Dictionary:");
+            PdfStream embeddedStream = ef.getAsStream(PdfName.F);
+            if (embeddedStream != null) {
+                displayEmbeddedStreamDetails(embeddedStream);
+            }
+        }
+    }
+
+    private static void displayEmbeddedStreamDetails(PdfStream embeddedStream) {
+        // Stream Details
+        PdfName subtype = embeddedStream.getAsName(PdfName.Subtype);
+        if (subtype != null) {
+            System.out.println("    Subtype: " + subtype.getValue());
+        }
+        
+        // Params Dictionary
+        PdfDictionary params = embeddedStream.getAsDictionary(PdfName.Params);
+        if (params != null) {
+            System.out.println("    Params:");
+            PdfNumber size = params.getAsNumber(PdfName.Size);
+            PdfString modDate = params.getAsString(PdfName.ModDate);
+            PdfString checksum = params.getAsString(new PdfName("CheckSum"));
+            
+            if (size != null) System.out.println("      Size: " + size.longValue() + " Bytes");
+            if (modDate != null) System.out.println("      ModDate: " + modDate.getValue());
+            if (checksum != null) System.out.println("      CheckSum: " + checksum.getValue());
+        }
+        
+        // Stream Länge
+        try {
+            byte[] streamData = embeddedStream.getBytes();
+            System.out.println("    Tatsächliche Größe: " + streamData.length + " Bytes");
+            
+            // MD5 Prüfsumme berechnen
+            String md5 = calculateMD5(streamData);
+            System.out.println("    MD5 Checksum: " + md5);
+        } catch (Exception e) {
+            System.out.println("    Fehler beim Lesen der Stream-Daten: " + e.getMessage());
+        }
+    }
+
+    private static void displayXmpMetadata(PdfDocument pdfDoc) {
         System.out.println("=== XMP Metadaten ===");
         System.out.println();
         
@@ -394,180 +401,12 @@ public class ZugferdPdfA3Embedder {
             byte[] xmpMetadata = pdfDoc.getXmpMetadata();
             if (xmpMetadata != null && xmpMetadata.length > 0) {
                 XMPMeta xmp = XMPMetaFactory.parseFromBuffer(xmpMetadata);
+                String xmpString = new String(xmpMetadata, "UTF-8");
                 
-                // PDF/A Informationen
-                System.out.println("--- PDF/A Informationen ---");
-                try {
-                    String pdfaPart = xmp.getPropertyString("http://www.aiim.org/pdfa/ns/id/", "part");
-                    String pdfaConformance = xmp.getPropertyString("http://www.aiim.org/pdfa/ns/id/", "conformance");
-                    if (pdfaPart != null) System.out.println("PDF/A Part: " + pdfaPart);
-                    if (pdfaConformance != null) System.out.println("PDF/A Conformance: " + pdfaConformance);
-                } catch (Exception e) {
-                    System.out.println("Keine PDF/A Metadaten gefunden");
-                }
-                System.out.println();
-                
-                // ZUGFeRD/Factur-X Informationen
-                System.out.println("--- ZUGFeRD/Factur-X Informationen ---");
-                boolean foundZugferd = false;
-                
-                try {
-                    String xmpString = new String(xmpMetadata, "UTF-8");
-                    
-                    // Suche nach verschiedenen ZUGFeRD/Factur-X Namespaces
-                    String[] zugferdNamespaces = {
-                        "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#",
-                        "urn:ferd:pdfa:CrossIndustryDocument:invoice:1p0#",
-                        "urn:zugferd:pdfa:CrossIndustryDocument:invoice:1p0#"
-                    };
-                    
-                    String detectedPrefix = null;
-                    String detectedNamespace = null;
-                    
-                    // Erkenne den verwendeten Namespace und Prefix
-                    for (String ns : zugferdNamespaces) {
-                        if (xmpString.contains(ns)) {
-                            detectedNamespace = ns;
-                            // Versuche den Prefix zu finden
-                            if (xmpString.contains("xmlns:fx='" + ns + "'") || xmpString.contains("xmlns:fx=\"" + ns + "\"")) {
-                                detectedPrefix = "fx";
-                            } else if (xmpString.contains("xmlns:zf='" + ns + "'") || xmpString.contains("xmlns:zf=\"" + ns + "\"")) {
-                                detectedPrefix = "zf";
-                            }
-                            break;
-                        }
-                    }
-                    
-                    if (detectedNamespace != null && detectedPrefix != null) {
-                        // Versuche Properties über XMP API zu lesen
-                        try {
-                            String documentFileName = xmp.getPropertyString(detectedNamespace, "DocumentFileName");
-                            String documentType = xmp.getPropertyString(detectedNamespace, "DocumentType");
-                            String version = xmp.getPropertyString(detectedNamespace, "Version");
-                            String conformanceLevel = xmp.getPropertyString(detectedNamespace, "ConformanceLevel");
-                            
-                            if (documentFileName != null) {
-                                System.out.println("DocumentFileName: " + documentFileName);
-                                foundZugferd = true;
-                            }
-                            if (documentType != null) {
-                                System.out.println("DocumentType: " + documentType);
-                                foundZugferd = true;
-                            }
-                            if (version != null) {
-                                System.out.println("Version: " + version);
-                                foundZugferd = true;
-                            }
-                            if (conformanceLevel != null) {
-                                System.out.println("ConformanceLevel: " + conformanceLevel);
-                                foundZugferd = true;
-                            }
-                        } catch (Exception e) {
-                            // Wenn XMP API nicht funktioniert, parse manuell
-                        }
-                        
-                        // Falls XMP API nichts findet, parse die XML-Tags manuell
-                        if (!foundZugferd) {
-                            String[] properties = {"DocumentFileName", "DocumentType", "Version", "ConformanceLevel"};
-                            for (String prop : properties) {
-                                String openTag = "<" + detectedPrefix + ":" + prop;
-                                int propPos = xmpString.indexOf(openTag);
-                                if (propPos > 0) {
-                                    int valueStart = xmpString.indexOf(">", propPos) + 1;
-                                    int valueEnd = xmpString.indexOf("</" + detectedPrefix + ":" + prop + ">", propPos);
-                                    if (valueStart > 0 && valueEnd > 0 && valueEnd > valueStart) {
-                                        String value = xmpString.substring(valueStart, valueEnd).trim();
-                                        System.out.println(prop + ": " + value);
-                                        foundZugferd = true;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    
-                    // Extension Schema Informationen prüfen
-                    if (xmpString.contains("pdfaExtension:schemas") && (xmpString.contains("ZUGFeRD") || xmpString.contains("factur-x") || xmpString.contains("ferd"))) {
-                        System.out.println("\nPDF/A Extension Schema:");
-                        
-                        if (xmpString.contains("<pdfaSchema:schema>")) {
-                            int schemaPos = xmpString.indexOf("<pdfaSchema:schema>");
-                            if (schemaPos > 0) {
-                                int endPos = xmpString.indexOf("</pdfaSchema:schema>", schemaPos);
-                                if (endPos > 0) {
-                                    String schemaName = xmpString.substring(schemaPos + 19, endPos);
-                                    System.out.println("  Schema: " + schemaName);
-                                    foundZugferd = true;
-                                }
-                            }
-                        }
-                        if (xmpString.contains("<pdfaSchema:namespaceURI>")) {
-                            int nsPos = xmpString.indexOf("<pdfaSchema:namespaceURI>");
-                            if (nsPos > 0) {
-                                int endPos = xmpString.indexOf("</pdfaSchema:namespaceURI>", nsPos);
-                                if (endPos > 0) {
-                                    String namespaceUri = xmpString.substring(nsPos + 25, endPos);
-                                    System.out.println("  Namespace URI: " + namespaceUri);
-                                    foundZugferd = true;
-                                }
-                            }
-                        }
-                        if (xmpString.contains("<pdfaSchema:prefix>")) {
-                            int prefixPos = xmpString.indexOf("<pdfaSchema:prefix>");
-                            if (prefixPos > 0) {
-                                int endPos = xmpString.indexOf("</pdfaSchema:prefix>", prefixPos);
-                                if (endPos > 0) {
-                                    String prefix = xmpString.substring(prefixPos + 19, endPos);
-                                    System.out.println("  Prefix: " + prefix);
-                                    foundZugferd = true;
-                                }
-                            }
-                        }
-                    }
-                } catch (Exception e) {
-                    // Ignorieren
-                }
-                
-                if (!foundZugferd) {
-                    System.out.println("Keine ZUGFeRD/Factur-X Metadaten gefunden");
-                }
-                System.out.println();
-                
-                // Dublin Core Metadaten
-                System.out.println("--- Dublin Core Metadaten ---");
-                try {
-                    String title = xmp.getPropertyString("http://purl.org/dc/elements/1.1/", "title");
-                    String creator = xmp.getPropertyString("http://purl.org/dc/elements/1.1/", "creator");
-                    String subject = xmp.getPropertyString("http://purl.org/dc/elements/1.1/", "subject");
-                    
-                    if (title != null) System.out.println("Title: " + title);
-                    if (creator != null) System.out.println("Creator: " + creator);
-                    if (subject != null) System.out.println("Subject: " + subject);
-                    
-                    if (title == null && creator == null && subject == null) {
-                        System.out.println("Keine Dublin Core Metadaten gefunden");
-                    }
-                } catch (Exception e) {
-                    System.out.println("Keine Dublin Core Metadaten gefunden");
-                }
-                System.out.println();
-                
-                // XMP Basic Metadaten
-                System.out.println("--- XMP Basic Metadaten ---");
-                try {
-                    String createDate = xmp.getPropertyString("http://ns.adobe.com/xap/1.0/", "CreateDate");
-                    String modifyDate = xmp.getPropertyString("http://ns.adobe.com/xap/1.0/", "ModifyDate");
-                    String creatorTool = xmp.getPropertyString("http://ns.adobe.com/xap/1.0/", "CreatorTool");
-                    
-                    if (createDate != null) System.out.println("CreateDate: " + createDate);
-                    if (modifyDate != null) System.out.println("ModifyDate: " + modifyDate);
-                    if (creatorTool != null) System.out.println("CreatorTool: " + creatorTool);
-                    
-                    if (createDate == null && modifyDate == null && creatorTool == null) {
-                        System.out.println("Keine XMP Basic Metadaten gefunden");
-                    }
-                } catch (Exception e) {
-                    System.out.println("Keine XMP Basic Metadaten gefunden");
-                }
+                displayPdfAInfo(xmp);
+                displayZugferdInfo(xmp, xmpString);
+                displayDublinCoreInfo(xmp);
+                displayXmpBasicInfo(xmp);
                 
             } else {
                 System.out.println("Keine XMP Metadaten im PDF vorhanden");
@@ -575,7 +414,196 @@ public class ZugferdPdfA3Embedder {
         } catch (Exception e) {
             System.out.println("Fehler beim Lesen der XMP Metadaten: " + e.getMessage());
         }
+    }
+
+    private static void displayPdfAInfo(XMPMeta xmp) {
+        System.out.println("--- PDF/A Informationen ---");
+        try {
+            String pdfaPart = xmp.getPropertyString("http://www.aiim.org/pdfa/ns/id/", "part");
+            String pdfaConformance = xmp.getPropertyString("http://www.aiim.org/pdfa/ns/id/", "conformance");
+            if (pdfaPart != null) System.out.println("PDF/A Part: " + pdfaPart);
+            if (pdfaConformance != null) System.out.println("PDF/A Conformance: " + pdfaConformance);
+        } catch (Exception e) {
+            System.out.println("Keine PDF/A Metadaten gefunden");
+        }
+        System.out.println();
+    }
+
+    private static void displayZugferdInfo(XMPMeta xmp, String xmpString) {
+        System.out.println("--- ZUGFeRD/Factur-X Informationen ---");
+        boolean foundZugferd = false;
         
-        pdfDoc.close();
+        try {
+            // Suche nach verschiedenen ZUGFeRD/Factur-X Namespaces
+            String[] zugferdNamespaces = {
+                "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#",
+                "urn:ferd:pdfa:CrossIndustryDocument:invoice:1p0#",
+                "urn:zugferd:pdfa:CrossIndustryDocument:invoice:1p0#"
+            };
+            
+            String detectedPrefix = null;
+            String detectedNamespace = null;
+            
+            // Erkenne den verwendeten Namespace und Prefix
+            for (String ns : zugferdNamespaces) {
+                if (xmpString.contains(ns)) {
+                    detectedNamespace = ns;
+                    // Versuche den Prefix zu finden
+                    if (xmpString.contains("xmlns:fx='" + ns + "'") || xmpString.contains("xmlns:fx=\"" + ns + "\"")) {
+                        detectedPrefix = "fx";
+                    } else if (xmpString.contains("xmlns:zf='" + ns + "'") || xmpString.contains("xmlns:zf=\"" + ns + "\"")) {
+                        detectedPrefix = "zf";
+                    }
+                    break;
+                }
+            }
+            
+            if (detectedNamespace != null && detectedPrefix != null) {
+                // Versuche Properties über XMP API zu lesen
+                foundZugferd = displayZugferdProperties(xmp, detectedNamespace, detectedPrefix, xmpString);
+            }
+            
+            // Extension Schema Informationen prüfen
+            if (xmpString.contains("pdfaExtension:schemas") && (xmpString.contains("ZUGFeRD") || xmpString.contains("factur-x") || xmpString.contains("ferd"))) {
+                foundZugferd = displayZugferdExtensionSchema(xmpString) || foundZugferd;
+            }
+        } catch (Exception e) {
+            // Ignorieren
+        }
+        
+        if (!foundZugferd) {
+            System.out.println("Keine ZUGFeRD/Factur-X Metadaten gefunden");
+        }
+        System.out.println();
+    }
+
+    private static boolean displayZugferdProperties(XMPMeta xmp, String namespace, String prefix, String xmpString) {
+        boolean found = false;
+        
+        try {
+            String documentFileName = xmp.getPropertyString(namespace, "DocumentFileName");
+            String documentType = xmp.getPropertyString(namespace, "DocumentType");
+            String version = xmp.getPropertyString(namespace, "Version");
+            String conformanceLevel = xmp.getPropertyString(namespace, "ConformanceLevel");
+            
+            if (documentFileName != null) {
+                System.out.println("DocumentFileName: " + documentFileName);
+                found = true;
+            }
+            if (documentType != null) {
+                System.out.println("DocumentType: " + documentType);
+                found = true;
+            }
+            if (version != null) {
+                System.out.println("Version: " + version);
+                found = true;
+            }
+            if (conformanceLevel != null) {
+                System.out.println("ConformanceLevel: " + conformanceLevel);
+                found = true;
+            }
+        } catch (Exception e) {
+            // Wenn XMP API nicht funktioniert, parse manuell
+        }
+        
+        // Falls XMP API nichts findet, parse die XML-Tags manuell
+        if (!found) {
+            String[] properties = {"DocumentFileName", "DocumentType", "Version", "ConformanceLevel"};
+            for (String prop : properties) {
+                String openTag = "<" + prefix + ":" + prop;
+                int propPos = xmpString.indexOf(openTag);
+                if (propPos > 0) {
+                    int valueStart = xmpString.indexOf(">", propPos) + 1;
+                    int valueEnd = xmpString.indexOf("</" + prefix + ":" + prop + ">", propPos);
+                    if (valueStart > 0 && valueEnd > 0 && valueEnd > valueStart) {
+                        String value = xmpString.substring(valueStart, valueEnd).trim();
+                        System.out.println(prop + ": " + value);
+                        found = true;
+                    }
+                }
+            }
+        }
+        
+        return found;
+    }
+
+    private static boolean displayZugferdExtensionSchema(String xmpString) {
+        boolean found = false;
+        System.out.println("\nPDF/A Extension Schema:");
+        
+        if (xmpString.contains("<pdfaSchema:schema>")) {
+            int schemaPos = xmpString.indexOf("<pdfaSchema:schema>");
+            if (schemaPos > 0) {
+                int endPos = xmpString.indexOf("</pdfaSchema:schema>", schemaPos);
+                if (endPos > 0) {
+                    String schemaName = xmpString.substring(schemaPos + 19, endPos);
+                    System.out.println("  Schema: " + schemaName);
+                    found = true;
+                }
+            }
+        }
+        if (xmpString.contains("<pdfaSchema:namespaceURI>")) {
+            int nsPos = xmpString.indexOf("<pdfaSchema:namespaceURI>");
+            if (nsPos > 0) {
+                int endPos = xmpString.indexOf("</pdfaSchema:namespaceURI>", nsPos);
+                if (endPos > 0) {
+                    String namespaceUri = xmpString.substring(nsPos + 25, endPos);
+                    System.out.println("  Namespace URI: " + namespaceUri);
+                    found = true;
+                }
+            }
+        }
+        if (xmpString.contains("<pdfaSchema:prefix>")) {
+            int prefixPos = xmpString.indexOf("<pdfaSchema:prefix>");
+            if (prefixPos > 0) {
+                int endPos = xmpString.indexOf("</pdfaSchema:prefix>", prefixPos);
+                if (endPos > 0) {
+                    String prefix = xmpString.substring(prefixPos + 19, endPos);
+                    System.out.println("  Prefix: " + prefix);
+                    found = true;
+                }
+            }
+        }
+        
+        return found;
+    }
+
+    private static void displayDublinCoreInfo(XMPMeta xmp) {
+        System.out.println("--- Dublin Core Metadaten ---");
+        try {
+            String title = xmp.getPropertyString("http://purl.org/dc/elements/1.1/", "title");
+            String creator = xmp.getPropertyString("http://purl.org/dc/elements/1.1/", "creator");
+            String subject = xmp.getPropertyString("http://purl.org/dc/elements/1.1/", "subject");
+            
+            if (title != null) System.out.println("Title: " + title);
+            if (creator != null) System.out.println("Creator: " + creator);
+            if (subject != null) System.out.println("Subject: " + subject);
+            
+            if (title == null && creator == null && subject == null) {
+                System.out.println("Keine Dublin Core Metadaten gefunden");
+            }
+        } catch (Exception e) {
+            System.out.println("Keine Dublin Core Metadaten gefunden");
+        }
+        System.out.println();
+    }
+
+    private static void displayXmpBasicInfo(XMPMeta xmp) {
+        System.out.println("--- XMP Basic Metadaten ---");
+        try {
+            String createDate = xmp.getPropertyString("http://ns.adobe.com/xap/1.0/", "CreateDate");
+            String modifyDate = xmp.getPropertyString("http://ns.adobe.com/xap/1.0/", "ModifyDate");
+            String creatorTool = xmp.getPropertyString("http://ns.adobe.com/xap/1.0/", "CreatorTool");
+            
+            if (createDate != null) System.out.println("CreateDate: " + createDate);
+            if (modifyDate != null) System.out.println("ModifyDate: " + modifyDate);
+            if (creatorTool != null) System.out.println("CreatorTool: " + creatorTool);
+            
+            if (createDate == null && modifyDate == null && creatorTool == null) {
+                System.out.println("Keine XMP Basic Metadaten gefunden");
+            }
+        } catch (Exception e) {
+            System.out.println("Keine XMP Basic Metadaten gefunden");
+        }
     }
 }
