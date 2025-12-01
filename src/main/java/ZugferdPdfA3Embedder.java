@@ -5,12 +5,21 @@ import com.itextpdf.kernel.xmp.XMPException;
 import com.itextpdf.kernel.xmp.XMPMeta;
 import com.itextpdf.kernel.xmp.XMPMetaFactory;
 import java.io.IOException;
+import java.io.PrintStream;
+import java.io.UnsupportedEncodingException;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.security.MessageDigest;
 
 public class ZugferdPdfA3Embedder {
     public static void main(String[] args) {
+        // Setze Konsolen-Ausgabe auf UTF-8 für korrekte Darstellung von Umlauten
+        try {
+            System.setOut(new PrintStream(System.out, true, "UTF-8"));
+            System.setErr(new PrintStream(System.err, true, "UTF-8"));
+        } catch (UnsupportedEncodingException e) {
+            // Fallback auf Standard-Encoding
+        }
         String sourcePdf = null;
         String dest = null;
         String xmlPath = null;
@@ -29,10 +38,10 @@ public class ZugferdPdfA3Embedder {
             }
         }
 
-        // Info-Modus: zeigt Informationen über FileSpec Dictionaries an
+        // Info-Modus: zeigt Informationen ueber FileSpec Dictionaries an
         if (showInfo) {
             if (sourcePdf == null) {
-                System.err.println("Fehler: Parameter -pdf ist erforderlich für -info!");
+                System.err.println("Fehler: Parameter -pdf ist erforderlich fuer -info!");
                 System.err.println("Verwendung: java ZugferdPdfA3Embedder -pdf <input.pdf> -info");
                 System.exit(1);
             }
@@ -333,7 +342,7 @@ public class ZugferdPdfA3Embedder {
         // AF Array im Catalog prüfen
         PdfArray afArray = catalog.getAsArray(new PdfName("AF"));
         if (afArray != null && afArray.size() > 0) {
-            System.out.println("AF Array im Catalog gefunden (" + afArray.size() + " Einträge)");
+            System.out.println("AF Array im Catalog gefunden (" + afArray.size() + " Eintraege)");
         }
         System.out.println();
     }
@@ -383,10 +392,10 @@ public class ZugferdPdfA3Embedder {
             if (checksum != null) System.out.println("      CheckSum: " + checksum.getValue());
         }
         
-        // Stream Länge
+        // Stream Laenge
         try {
             byte[] streamData = embeddedStream.getBytes();
-            System.out.println("    Tatsächliche Größe: " + streamData.length + " Bytes");
+            System.out.println("    Tatsaechliche Groesse: " + streamData.length + " Bytes");
             
             // MD5 Prüfsumme berechnen
             String md5 = calculateMD5(streamData);
