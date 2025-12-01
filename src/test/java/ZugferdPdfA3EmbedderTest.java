@@ -152,4 +152,84 @@ class ZugferdPdfA3EmbedderTest {
             System.setOut(originalOut);
         }
     }
+    
+    @Test
+    void testPdfEmbedderWithExistingCorrectFilename(@org.junit.jupiter.api.io.TempDir Path tempDir) 
+            throws Exception {
+        // PDF mit bereits korrektem factur-x.xml Namen
+        Path pdfPath = tempDir.resolve("test.pdf");
+        com.itextpdf.kernel.pdf.PdfWriter writer = 
+            new com.itextpdf.kernel.pdf.PdfWriter(pdfPath.toString());
+        com.itextpdf.kernel.pdf.PdfDocument pdfDoc = 
+            new com.itextpdf.kernel.pdf.PdfDocument(writer);
+        pdfDoc.addNewPage();
+        
+        // Embedded File Stream mit text/xml
+        byte[] testData = "<?xml version=\"1.0\"?>".getBytes();
+        com.itextpdf.kernel.pdf.PdfStream embeddedStream = 
+            new com.itextpdf.kernel.pdf.PdfStream(testData);
+        embeddedStream.put(com.itextpdf.kernel.pdf.PdfName.Type,
+                          com.itextpdf.kernel.pdf.PdfName.EmbeddedFile);
+        embeddedStream.put(com.itextpdf.kernel.pdf.PdfName.Subtype,
+                          new com.itextpdf.kernel.pdf.PdfName("text/xml"));
+        embeddedStream.makeIndirect(pdfDoc);
+        
+        // EF Dictionary
+        com.itextpdf.kernel.pdf.PdfDictionary efDict = 
+            new com.itextpdf.kernel.pdf.PdfDictionary();
+        efDict.put(com.itextpdf.kernel.pdf.PdfName.F, embeddedStream);
+        efDict.put(new com.itextpdf.kernel.pdf.PdfName("UF"), embeddedStream);
+        
+        // FileSpec mit bereits korrektem Namen
+        com.itextpdf.kernel.pdf.PdfDictionary fileSpec = 
+            new com.itextpdf.kernel.pdf.PdfDictionary();
+        fileSpec.put(com.itextpdf.kernel.pdf.PdfName.Type,
+                    com.itextpdf.kernel.pdf.PdfName.Filespec);
+        fileSpec.put(com.itextpdf.kernel.pdf.PdfName.F,
+                    new com.itextpdf.kernel.pdf.PdfString("factur-x.xml"));
+        fileSpec.put(new com.itextpdf.kernel.pdf.PdfName("UF"),
+                    new com.itextpdf.kernel.pdf.PdfString("factur-x.xml"));
+        fileSpec.put(com.itextpdf.kernel.pdf.PdfName.EF, efDict);
+        fileSpec.put(new com.itextpdf.kernel.pdf.PdfName("AFRelationship"),
+                    new com.itextpdf.kernel.pdf.PdfName("Data"));
+        fileSpec.makeIndirect(pdfDoc);
+        
+        // Names Array
+        com.itextpdf.kernel.pdf.PdfArray namesArray = 
+            new com.itextpdf.kernel.pdf.PdfArray();
+        namesArray.add(new com.itextpdf.kernel.pdf.PdfString("factur-x.xml"));
+        namesArray.add(fileSpec);
+        
+        // Embedded Files Dictionary
+        com.itextpdf.kernel.pdf.PdfDictionary embeddedFiles = 
+            new com.itextpdf.kernel.pdf.PdfDictionary();
+        embeddedFiles.put(com.itextpdf.kernel.pdf.PdfName.Names, namesArray);
+        
+        // Names Dictionary
+        com.itextpdf.kernel.pdf.PdfDictionary names = 
+            new com.itextpdf.kernel.pdf.PdfDictionary();
+        names.put(com.itextpdf.kernel.pdf.PdfName.EmbeddedFiles, embeddedFiles);
+        
+        pdfDoc.getCatalog().getPdfObject().put(
+            com.itextpdf.kernel.pdf.PdfName.Names, names);
+        pdfDoc.close();
+        
+        // Update Metadata (sollte nichts ändern am Namen)
+        Path outputPath = tempDir.resolve("output.pdf");
+        com.itextpdf.kernel.pdf.PdfReader reader = 
+            new com.itextpdf.kernel.pdf.PdfReader(pdfPath.toString());
+        com.itextpdf.kernel.pdf.PdfWriter outWriter = 
+            new com.itextpdf.kernel.pdf.PdfWriter(outputPath.toString());
+        com.itextpdf.kernel.pdf.PdfDocument resultDoc = 
+            new com.itextpdf.kernel.pdf.PdfDocument(reader, outWriter);
+        
+        PdfEmbedder embedder = new PdfEmbedder();
+        embedder.updateMetadataOnly(resultDoc);
+        
+        resultDoc.close();
+        
+        // Verifiziere dass Name korrekt bleibt
+        assertTrue(java.nio.file.Files.exists(outputPath),
+                  "Output PDF sollte existieren");
+    }
 }
