@@ -118,11 +118,17 @@ Das Projekt unterscheidet zwischen **Unit Tests** (schnelle Tests mit Mocks) und
 #### Unit Tests (*Test.java)
 Laufen bei `mvn test` und Pre-Commit:
 - **XmpMetadataManagerTest**: 3 Tests für XMP-Metadaten-Erstellung
-- **PdfEmbedderTest**: 3 Tests für XML-Einbettung und Metadaten-Update
-- **PdfInfoDisplayTest**: 8 Tests für Informationsanzeige
+- **PdfEmbedderTest**: 3 Tests für XML-Einbettung und Metadaten-Update (mit Mockito)
+- **PdfInfoDisplayTest**: 8 Tests für Informationsanzeige (mit Mockito)
 - **ZugferdPdfA3EmbedderTest**: 3 Tests für CLI-Integration
 
 **Gesamt**: 17 Unit Tests
+
+**Mockito-Verwendung:**
+- Unit Tests verwenden Mockito-Mocks statt echter PDF-Objekte
+- Schnelle Ausführung ohne Datei-I/O
+- Fokus auf isoliertes Testen der Geschäftslogik
+- `@ExtendWith(MockitoExtension.class)` und `@Mock` Annotationen
 
 #### Integration Tests (*IT.java)
 Laufen nur bei `mvn verify` (Pre-Commit Hook):
@@ -135,6 +141,11 @@ Laufen nur bei `mvn verify` (Pre-Commit Hook):
   - PDF ohne Names Tree
 
 **Gesamt**: 5 Integration Tests
+
+**Integration Tests verwenden:**
+- Echte PDF-Objekte mit `PdfWriter` und `PdfReader`
+- Tatsächliche Datei-I/O mit temporären Verzeichnissen (`@TempDir`)
+- End-to-End-Validierung der PDF/A-3 und ZUGFeRD-Konformität
 
 ### Tests ausführen
 
@@ -187,10 +198,10 @@ Das Projekt nutzt einen Git Pre-Commit Hook, der automatisch Tests und Coverage 
 ### Dependencies
 
 - **JUnit 5** (5.10.1): Test-Framework
-- **Mockito** (5.7.0): Mocking-Framework (für zukünftige Unit Tests)
+- **Mockito** (5.7.0): Mocking-Framework für Unit Tests
 - **JaCoCo** (0.8.11): Coverage-Tool
-- **Maven Surefire** (3.2.2): Unit Test Runner
-- **Maven Failsafe** (3.2.2): Integration Test Runner
+- **Maven Surefire** (3.2.2): Unit Test Runner (excludes *IT.java)
+- **Maven Failsafe** (3.2.2): Integration Test Runner (includes *IT.java)
 
 ## Parameter-Übersicht
 
