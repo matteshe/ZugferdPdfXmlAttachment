@@ -58,6 +58,11 @@ mvn exec:java -D"exec.args=-pdf E-Rechnung.pdf -xml zugferd-invoice.xml -o rechn
 mvn exec:java -D"exec.args=-pdf E-Rechnung.pdf -o output.pdf"
 ```
 
+Dieser Modus:
+- Ersetzt XMP-Metadaten komplett durch neue ZUGFeRD-konforme Metadaten
+- Benennt eingebettete Datei auf `factur-x.xml` um (falls anders benannt)
+- Korrigiert Medientyp auf `text/xml` (falls falsch)
+
 **Informationen über eingebettete Dateien anzeigen:**
 ```bash
 java -cp "target/classes;..." ZugferdPdfA3Embedder -pdf rechnung-pdfa3.pdf -info
@@ -166,7 +171,7 @@ Die generierten PDFs können mit folgenden Tools validiert werden:
 
 ### "XMP-Metadaten fehlerhaft"
 - Das Programm erstellt automatisch korrekte XMP-Metadaten
-- Bei existierenden XMP-Daten werden diese erweitert
+- Vorhandene XMP-Daten werden komplett durch neue ersetzt (verhindert Inkonsistenzen)
 
 ### "PDF/A-3 Validierung fehlgeschlagen"
 - Das Eingabe-PDF muss bereits PDF/A-3 konform sein
